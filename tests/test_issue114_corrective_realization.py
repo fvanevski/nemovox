@@ -9,7 +9,7 @@ from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_projection import replay_comparisons
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
-from test_recording_review import row, config, Model, Provider, run, reply, evidence_request, owned_blocks
+from test_recording_review import row, config, Model, NominationModel, Provider, run, reply, evidence_request, owned_blocks
 
 
 def cfg(limit=2,**kwargs):
@@ -291,6 +291,76 @@ def test_connected_allocation_is_atomic(tmp_path):
     assert out[0]["translation_unit"]==out[1]["translation_unit"]
     assert out[0]["translation_review_corrective_realization"]==out[1]["translation_review_corrective_realization"]
     replay_comparisons({"utterances":out,"translation_review":report,"source_language":"zh"},json.loads(cp.read_text()))
+
+
+class RetryingModel(CorrectiveModel,NominationModel):
+    """Corrective stages plus the keyed one-line proposal retry."""
+
+
+def _retried_row_record(path):
+    record,=[w["record"] for w in json.loads(path.read_text())["records"].values()]
+    ref=record["proposal_row_recovery"]["request_sha256"]
+    assert ref!=record["proposal_request_sha256"]
+    return record,ref
+
+
+def test_a_retried_line_kept_as_incumbent_names_the_request_that_wrote_it(tmp_path):
+    rows=fixture_rows(2)
+    first=rows[0]["id"]
+    def propose(t,p):
+        blank=t["utterance_id"]==first and "response_keys" not in p
+        return {"corrected_text":"" if blank else "A malformed conditional"}
+    cp=tmp_path/"review.json"
+    out,report=run(rows,RetryingModel(propose,incumbent=True),cfg=cfg(),checkpoint_path=cp)
+    assert report["status"]=="completed"
+    record,ref=_retried_row_record(cp)
+    pairs=[r["translation_comparative_review"]["assessment_pair"]["original"] for r in out]
+    assert [p["kind"] for p in pairs]==["proposal","proposal"]
+    assert [p["request_sha256"] for p in pairs]==[ref,record["proposal_request_sha256"]]
+    replay_comparisons({"utterances":out,"translation_review":report,"source_language":"zh"},json.loads(cp.read_text()))
+    again=CorrectiveModel()
+    same,summary=run(rows,again,cfg=cfg(),checkpoint_path=cp)
+    assert same==out and not again.calls and summary["api_calls"]==0
+
+
+def test_a_retried_line_reassessed_as_earlier_names_the_request_that_wrote_it(tmp_path):
+    rows=fixture_rows(2)
+    first=rows[0]["id"]
+    def propose(t,p):
+        if "supplementary_observations" in p:
+            return {"corrected_text":"A malformed conditional"}
+        if t["utterance_id"]!=first:
+            return {"corrected_text":"A malformed conditional"}
+        if "response_keys" not in p:
+            return {"corrected_text":""}
+        return {"corrected_text":"Prior complete candidate.","evidence_request":evidence_request(first)}
+    cp=tmp_path/"review.json"
+    out,report=run(rows,RetryingModel(propose,prior=True),cfg=cfg(),evidence_provider=Provider(),checkpoint_path=cp)
+    assert report["status"]=="completed" and out[0]["translated_text"]=="Prior complete candidate."
+    record,ref=_retried_row_record(cp)
+    earlier=out[0]["translation_comparative_review"]["assessment_pair"]["proposal"]
+    assert earlier["kind"]=="earlier" and earlier["request_sha256"]==ref
+    replay_comparisons({"utterances":out,"translation_review":report,"source_language":"zh"},json.loads(cp.read_text()))
+
+
+def test_corrective_repair_rejects_a_row_retry_that_failed_in_transport(tmp_path):
+    rows=fixture_rows(2)
+    first=rows[0]["id"]
+    def propose(t,p):
+        blank=t["utterance_id"]==first and "response_keys" not in p
+        return {"corrected_text":"" if blank else "Better."}
+    cp=tmp_path/"review.json"
+    run(rows,RetryingModel(propose),cfg=cfg(),checkpoint_path=cp)
+    from nvidia_transcribe.translation_review import _entry
+    record,ref=_retried_row_record(cp)
+    targets=[_entry(r,i) for i,r in enumerate(rows)]
+    assert cr._initial_entries(record,targets)[first]["corrected_text"]=="Better."
+    failed=deepcopy(record["requests"].pop(ref))
+    failed["transport_error"]="connection lost"
+    record["requests"][digest(failed)]=failed
+    record["proposal_row_recovery"]["request_sha256"]=digest(failed)
+    with pytest.raises(ValueError,match="source request identity"):
+        cr._initial_entries(record,targets)
 
 
 @pytest.fixture

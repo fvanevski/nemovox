@@ -353,7 +353,7 @@ def plans(record, targets):
                  "Corrective base proposal mismatch")
         primary=_candidate("primary",members,[r["machine_translation"] for r in owned],None)
         proposal=_candidate("proposal",members,[r["proposed_translation"] for r in owned],
-                            entries[members[0]].get("supplement_request_sha256") or record["proposal_request_sha256"])
+                            entries[members[0]].get("supplement_request_sha256") or initial_proposal_ref(record,members))
         states={role:disposition(decision,role) for role in ("original","proposal")}
         incumbent=proposal if decision["choice"]=="proposal" else primary
         # A supported incumbent does not warrant generation. But a material

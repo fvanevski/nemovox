@@ -870,6 +870,26 @@ def test_failed_row_retry_falls_back_to_one_whole_batch_attempt(tmp_path,persist
     assert again==out and receipt["api_calls"]==0
 
 
+def test_cut_off_row_retry_is_not_admitted(tmp_path):
+    rows=[row(0,"甲。","A."),row(1,"乙。","B.")]
+    b=rows[1]["id"]
+    class CutOff(RowModel):
+        def complete(self,*,messages,**kw):
+            answer=super().complete(messages=messages,**kw)
+            if len(json.loads(messages[-1]["content"]).get("response_keys",{}))==1:
+                answer["choices"][0]["finish_reason"]="length"
+            return answer
+    def propose(t,p):
+        keys=p.get("response_keys",{})
+        text={0:"" if t["utterance_id"]==b else "First.",1:"Cut off.",2:"Whole."}[len(keys)]
+        return {"corrected_text":text}
+    client=CutOff(propose)
+    out,report=run(rows,client,checkpoint_path=tmp_path/"progress.json")
+    assert client.asked==[[r["id"] for r in rows],[b],[r["id"] for r in rows]]
+    assert report["proposal_recoveries"][0]["outcome"]=="whole_batch_recovery"
+    assert report["status"]=="completed" and [r["translated_text"] for r in out]==["Whole.","Whole."]
+
+
 def test_interrupted_row_recovery_does_not_bind_a_later_attempt(tmp_path):
     rows=[row(0,"甲。","A."),row(1,"乙。","B.")]
     b=rows[1]["id"]
@@ -910,6 +930,12 @@ def test_row_recovery_must_match_the_rejected_allocations_and_the_same_request()
                    state(["a","b"],context="other")):
         with pytest.raises(ValueError,match="row recovery mismatch"):
             _initial_proposals(forged,targets,groups=groups)
+    # A retry whose content no longer matches its own identity is not evidence.
+    altered=state(["a","b"])
+    retry=altered["requests"][altered["proposal_row_recovery"]["request_sha256"]]
+    retry["response"][0]["message"]["content"]=retry["response"][0]["message"]["content"].replace("new b","other b")
+    with pytest.raises(ValueError,match="row recovery mismatch"):
+        _initial_proposals(altered,targets,groups=groups)
     # Even without group membership, a rejected row must be covered.
     with pytest.raises(ValueError,match="row recovery mismatch"):
         _initial_proposals(state(["a"]),targets)
