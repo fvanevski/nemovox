@@ -33,7 +33,8 @@ from nvidia_transcribe.source_interpretation import (
     source_view, source_projection, interpret_batch, condition_messages,
     restrict_advisory, preserve_group, validate_advisory_payload, RejectedInterpretationResponse,
 )
-from nvidia_transcribe.caption_context import CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch, withhold_target_text
+from nvidia_transcribe.caption_context import (
+    CAPTION_QUESTION, CAPTION_FOCUS, caption_question_mismatch, normalized_evidence_request, withhold_target_text)
 from nvidia_transcribe import allocation_contrast, caption_gap_advisory, pressure_conditioning, adaptive_semantics as adaptive
 from nvidia_transcribe import review_literal_context as literal_context
 from nvidia_transcribe import corrective_realization as corrective
@@ -319,6 +320,42 @@ def _evidence_request_schema(allow_evidence, *, allow_visual=True):
     return {"anyOf":choices}
 
 
+def _evidence_request_shape(request):
+    return (isinstance(request, dict)
+            and set(request) == {"kind","reference_id","question","reason","focus"}
+            and all(isinstance(value, str) for value in request.values())
+            and request["kind"] in ("none","visual","acoustic"))
+
+
+def _admit_evidence_request(item, **policy):
+    """Correct or withdraw one defective optional nomination, never its translation.
+
+    Deterministic, so resume and replay reproduce the outcome from the exact
+    stored response. A missing or unrecognizable decision is still an error of
+    the row. A withdrawn nomination becomes ``none``: nothing was acquired.
+    """
+    request=item.get("evidence_request")
+    if not _evidence_request_shape(request):
+        raise ProposalDecisionError("missing_or_invalid_evidence_assessment")
+    try:
+        _advisory_decision(item,**policy)
+        return item
+    except ProposalDecisionError as exc:
+        defect=str(exc)
+    outcome,admitted="corrected",normalized_evidence_request(request)
+    if admitted is not None:
+        try:
+            _advisory_decision({**item,"evidence_request":admitted},**policy)
+        except ProposalDecisionError:
+            admitted=None
+    if admitted is None:
+        outcome="withdrawn"
+        admitted={"kind":"none","reference_id":"","question":"","focus":"none",
+                  "reason":"Withdrawn by the application: "+defect}
+    return {**item,"evidence_request":admitted,
+            "evidence_request_admission":{"outcome":outcome,"reason":defect,"submitted":request}}
+
+
 def _advisory_decision(item, *, allow_evidence, reference_ids=(), allow_visual=True):
     """Missing decisions are invalid, never silently interpreted as none."""
     terms = item.get("discourse_terms")
@@ -327,10 +364,7 @@ def _advisory_decision(item, *, allow_evidence, reference_ids=(), allow_visual=T
         raise ProposalDecisionError("missing_or_invalid_discourse_collection")
     if any(not structured_term_shape(term) for term in terms):
         raise ProposalDecisionError("invalid_structured_discourse_term")
-    if (not isinstance(request, dict) or set(request) != {"kind","reference_id","question","reason","focus"}
-            or request["kind"] not in ("none","visual","acoustic")
-            or not all(isinstance(request[k], str) for k in ("reference_id","question","reason"))
-            or not 1 <= len(request["reason"].strip()) <= 500):
+    if not _evidence_request_shape(request) or not 1 <= len(request["reason"].strip()) <= 500:
         raise ProposalDecisionError("missing_or_invalid_evidence_assessment")
     if (request["kind"]=="visual" and request["focus"] not in ("scene","speech_activity","interaction","text",CAPTION_FOCUS)
             or request["kind"]!="visual" and request["focus"]!="none"):
@@ -819,6 +853,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
         for uid,item in admitted.items():
             previous=entries[uid]
             item["evidence_request"]=previous["evidence_request"]
+            if "evidence_request_admission" in previous:
+                item["evidence_request_admission"]=previous["evidence_request_admission"]
             item["initial_proposal"]={k:previous[k] for k in ("corrected_text","reason")}
             item["supplement_request_sha256"]=ref
             if "supplementary_observation" in previous:
@@ -894,6 +930,7 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
     expected_owners.update({passage["utterance_id"]: passage["target_ids"] for passage in passages})
     expected_owners = dict(sorted(expected_owners.items(), key=lambda pair: ids.index(pair[1][0])))
     allow_visual=_visual_nomination_allowed(state["snapshot"]["caption_context"])
+    initial_entries=None
     for t in targets:
         uid=t["utterance_id"]
         item=entries[uid]
@@ -925,10 +962,12 @@ def _validate_progress_entries(entries, targets, state, provider, *, reference_i
             raise ValueError("Retained primary display budget mismatch")
         validate_advisory_payload(initial_payload, advisories, ids,
                                   enabled=semantic.realization_use_interpretation)
-        initial=_native_proposals({"choices":initial_request["response"]},targets,
-            initial_payload.get("response_keys"),require_advisory=True,allow_evidence=provider is not None,
-             reference_ids=reference_ids,allow_visual=allow_visual)[uid]
-        if item["evidence_request"]!=initial["evidence_request"]:
+        if initial_entries is None:
+            initial_entries=_initial_proposals(state,targets,groups=groups,require_advisory=True,
+                allow_evidence=provider is not None,reference_ids=reference_ids,allow_visual=allow_visual)
+        initial=initial_entries[uid]
+        if (item["evidence_request"]!=initial["evidence_request"]
+                or item.get("evidence_request_admission")!=initial.get("evidence_request_admission")):
             raise ValueError("Native progress initial nomination mismatch")
         if item.get("supplement_request_sha256"):
             ref=item["supplement_request_sha256"]
@@ -1220,8 +1259,10 @@ def _proposal_row(item, index, original, *, require_advisory, allow_evidence, su
     if "evidence_request" in item and not isinstance(item["evidence_request"],dict):
         raise ProposalDecisionError(f"invalid_evidence_request:{index}")
     if require_advisory:
-        _advisory_decision(item, allow_evidence=allow_evidence, reference_ids=reference_ids,
-                           allow_visual=allow_visual)
+        if not isinstance(item.get("discourse_terms"),list):
+            raise ProposalDecisionError("missing_or_invalid_discourse_collection")
+        item=_admit_evidence_request(item, allow_evidence=allow_evidence, reference_ids=reference_ids,
+                                     allow_visual=allow_visual)
     if supplemented and ("discourse_terms" not in item or "evidence_request" in item
                          or "caption_evidence_ids" not in item):
         raise ProposalDecisionError("invalid_supplemented_advisories")
@@ -1232,12 +1273,10 @@ def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, all
                       supplemented=False, reference_ids=(), allow_visual=True, rejected=None):
     """Decode owned proposals.
 
-    With *rejected* (a dict; keyed replies only) a defective row is recorded
-    there and its siblings stay valid. Envelope and identity defects always
-    reject the whole reply. The caller admits only complete allocations.
+    With *rejected* (a dict) a defective row is recorded there and its siblings
+    stay valid. Envelope and identity defects always reject the whole reply.
+    The caller admits only complete allocations.
     """
-    if rejected is not None and aliases is None:
-        raise ValueError("Independent proposal rows require keyed identities")
     try:
         parsed=json.loads(reply["choices"][0]["message"]["content"],
                           object_pairs_hook=_unique_json_object)
@@ -1267,16 +1306,18 @@ def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, all
     originals={t["utterance_id"]:t["machine_translation"] for t in targets}
     entries={}
     for index,item in enumerate(values):
-        if (not isinstance(item,dict) or not {"utterance_id","corrected_text","reason"} <= set(item)
-                or set(item)-{"utterance_id","corrected_text","reason",*(_ADVISORY_PROPERTIES),
-                              *(("caption_evidence_ids",) if supplemented else ())}):
+        if not isinstance(item,dict) or "utterance_id" not in item:
             raise ProposalDecisionError(f"invalid_proposal_shape:{index}")
         uid=item["utterance_id"]
         if not isinstance(uid,str) or uid not in originals:
             raise ProposalDecisionError(f"unexpected_proposal_id:{index}")
-        if uid in entries:
+        if uid in entries or uid in (rejected or ()):
             raise ProposalDecisionError(f"duplicate_proposal_id:{index}")
         try:
+            if (not {"corrected_text","reason"} <= set(item)
+                    or set(item)-{"utterance_id","corrected_text","reason",*(_ADVISORY_PROPERTIES),
+                                  *(("caption_evidence_ids",) if supplemented else ())}):
+                raise ProposalDecisionError(f"invalid_proposal_shape:{index}")
             entries[uid]=_proposal_row(item,index,originals[uid],require_advisory=require_advisory,
                 allow_evidence=allow_evidence,supplemented=supplemented,
                 reference_ids=reference_ids,allow_visual=allow_visual)
@@ -1289,8 +1330,48 @@ def _native_proposals(reply,targets,aliases=None, *, require_advisory=False, all
     return entries
 
 
-def _keyed_proposal(client,messages,ids,wire,cfg,*,record_request=None,invalid_focus=False):
-    """One alternate response geometry; exact source and canonical IDs remain."""
+def _rejected_allocations(rejected, groups):
+    """Complete owned allocations holding a rejected row, in target order."""
+    return [uid for group in groups if any(member in rejected for member in group) for uid in group]
+
+
+def _initial_proposals(state, targets, *, groups=None, **policy):
+    """Decode a batch's retained first proposals, including any row recovery."""
+    request=state["requests"][state["proposal_request_sha256"]]
+    payload=json.loads(request["messages"][-1]["content"])
+    recovery=state.get("proposal_row_recovery")
+    rejected={}
+    entries=_native_proposals({"choices":request["response"]},targets,payload.get("response_keys"),
+                              rejected=rejected if recovery is not None else None,**policy)
+    if recovery is None:
+        return entries
+    ref,ids=recovery["request_sha256"],recovery["target_ids"]
+    retry=state["requests"].get(ref)
+    if (not isinstance(retry,dict) or digest(retry)!=ref or retry.get("stage")!="proposal_recovery"
+            or not ids or not set(rejected)<=set(ids)
+            or groups is not None and _rejected_allocations(rejected,groups)!=ids):
+        raise ValueError("Native progress proposal row recovery mismatch")
+    retry_payload=json.loads(retry["messages"][-1]["content"])
+    aliases=retry_payload.pop("response_keys",None)
+    if not isinstance(aliases,dict) or list(aliases.values())!=ids or retry_payload!=payload:
+        raise ValueError("Native progress proposal row recovery mismatch")
+    entries.update(_native_proposals({"choices":retry["response"]},
+        [t for t in targets if t["utterance_id"] in ids],aliases,**policy))
+    return entries
+
+
+def initial_proposal_ref(state, ids):
+    """The retained request that produced these first proposals."""
+    recovery=state.get("proposal_row_recovery")
+    return (recovery["request_sha256"] if recovery is not None and set(ids)<=set(recovery["target_ids"])
+            else state["proposal_request_sha256"])
+
+
+def _keyed_proposal(client,messages,ids,wire,cfg,*,record_request=None,partial=False):
+    """One alternate response geometry; exact source and canonical IDs remain.
+
+    With *partial*, only *ids* are answered again; the other targets stay as context.
+    """
     aliases={f"r{i+1:02d}":uid for i,uid in enumerate(ids)}
     item={"type":"object","properties":{"corrected_text":{"type":"string"},
           "reason":{"type":"string"}},"required":["corrected_text","reason"],
@@ -1312,18 +1393,12 @@ def _keyed_proposal(client,messages,ids,wire,cfg,*,record_request=None,invalid_f
         "corrected_text and reason for that target, plus required advisory fields when present in the schema. "
         "Do not emit utterance IDs in values. Every nominated discourse term must include "
         "the complete interpretation object; an empty discourse_terms collection is allowed.")
-    if invalid_focus:
+    if partial:
         alternate[0]["content"]+=(
-            " The rejected response used an incompatible modality and focus. "
-            "For acoustic use focus none, never speech_activity; acoustic observes sound. "
-            "For none use focus none and empty reference_id and question. "
-            "Only visual may use scene, speech_activity, interaction, text or caption. "
-            "For dialogue-caption retrieval choose visual/caption, not text, scene or acoustic. "
-            "Use exactly this question, without appended instructions: " + CAPTION_QUESTION + " "
-            "The reserved question is invalid in every other focus. For genuinely mixed "
-            "scene/text evidence ask a distinct observational question. "
-            "Choose the modality justified by the actual uncertainty; do not simply switch modality "
-            "to fit a previously emitted focus.")
+            " Only the targets listed in response_keys need an answer. The remaining target "
+            "utterances already have a valid proposal; use them as context and do not return them. "
+            "corrected_text must be the complete nonblank English for that target; repeat the "
+            "machine translation when no change is needed.")
     reply=for_use(client,"proposal").complete(messages=alternate,max_tokens=_proposal_max_tokens(cfg),temperature=cfg.temperature,
         **{**wire,"response_format":{"type":"json_schema","schema":schema}})
     if record_request is not None:
@@ -1627,6 +1702,7 @@ def review_translated_utterances(
     context_receipts = []
     evidence_receipts = []
     evidence_assessments = []
+    evidence_request_admissions = []
     discourse_receipts = []
     supplementary_proposal_errors = []
     budget_limited_groups = []
@@ -2256,6 +2332,8 @@ def review_translated_utterances(
                         messages=messages, max_tokens=_proposal_max_tokens(cfg), temperature=cfg.temperature, **wire,
                     )
                     if native_review:
+                        # An interrupted earlier attempt may have left its row recovery.
+                        state.pop("proposal_row_recovery",None)
                         state["proposal_request_sha256"]=progress.request(state,"proposal",messages,wire["response_format"]["schema"],response)
                     native_attempts.extend({"stage":"proposal", **x} for x in
                         response.get("_client_request_diagnostics",{}).get("completion_attempts",[]))
@@ -2273,10 +2351,47 @@ def review_translated_utterances(
                     if choice.get("finish_reason") != "stop":
                         raise ValueError("Incomplete bounded Messages postedit: "+
                             json.dumps(response.get("_client_request_diagnostics",{}),ensure_ascii=False))
+                    decode=dict(require_advisory=native_review,allow_evidence=evidence_provider is not None,
+                                reference_ids=reference_ids,allow_visual=allow_visual)
                     try:
-                        entries=_native_proposals(response,targets,require_advisory=native_review,
-                            allow_evidence=evidence_provider is not None,reference_ids=reference_ids,
-                            allow_visual=allow_visual)
+                        rejected_rows={}
+                        entries=_native_proposals(response,targets,**decode,
+                                                  rejected=rejected_rows if native_review else None)
+                        if rejected_rows:
+                            # Valid allocations are kept; only those holding a defective
+                            # row are asked again, whole. One attempt, then the batch.
+                            affected=_rejected_allocations(rejected_rows,
+                                [[all_ids[i] for i in group] for group in _owned_groups(partitions,start,end)])
+                            defect=next(iter(rejected_rows.values()))
+                            if len(affected)==len(ids):
+                                raise ProposalDecisionError(defect)
+                            receipt={"target_ids":affected,"rejected_rows":dict(rejected_rows),
+                                     "initial_rejected_response":_failure_receipt(response,defect)}
+                            proposal_recoveries.append(receipt)
+                            calls+=1
+                            def capture_rows(msg,schema,reply):
+                                state["proposal_row_recovery"]={"target_ids":affected,
+                                    "request_sha256":progress.request(state,"proposal_recovery",msg,schema,reply)}
+                            alternate,aliases=_keyed_proposal(client,messages,affected,wire,cfg,
+                                record_request=capture_rows,partial=True)
+                            attempts=alternate.get("_client_request_diagnostics",{}).get("completion_attempts",[])
+                            native_attempts.extend({"stage":"proposal_recovery",**x} for x in attempts)
+                            extra=max(0,len(attempts)-1)
+                            calls+=extra
+                            completion_retries+=extra
+                            receipt["response_keys"]=aliases
+                            try:
+                                if (alternate.get("choices") or [{}])[0].get("finish_reason")!="stop":
+                                    raise ProposalDecisionError("incomplete_keyed_proposal")
+                                entries.update(_native_proposals(alternate,
+                                    [t for t in targets if t["utterance_id"] in affected],aliases,**decode))
+                            except ProposalDecisionError as unrecovered:
+                                state.pop("proposal_row_recovery")
+                                receipt["alternate_rejected_response"]=_failure_receipt(alternate,str(unrecovered))
+                                receipt["outcome"]="whole_batch_recovery"
+                                raise ProposalDecisionError(defect) from unrecovered
+                            receipt["outcome"]="complete"
+                            receipt["alternate_diagnostics"]=alternate.get("_client_request_diagnostics",{})
                     except ProposalDecisionError as exc:
                         receipt={"target_ids":ids,"initial_rejected_response":_failure_receipt(response,str(exc))}
                         proposal_recoveries.append(receipt)
@@ -2284,8 +2399,7 @@ def review_translated_utterances(
                         def capture_keyed(msg,schema,reply):
                             state["proposal_request_sha256"]=progress.request(state,"proposal_recovery",msg,schema,reply)
                         alternate,aliases=_keyed_proposal(client,messages,ids,wire,cfg,
-                            record_request=capture_keyed if native_review else None,
-                            invalid_focus=str(exc) in ("invalid_evidence_focus","invalid_caption_question"))
+                            record_request=capture_keyed if native_review else None)
                         attempts=alternate.get("_client_request_diagnostics",{}).get("completion_attempts",[])
                         native_attempts.extend({"stage":"proposal_recovery",**x} for x in attempts)
                         extra=max(0,len(attempts)-1)
@@ -2296,20 +2410,11 @@ def review_translated_utterances(
                             receipt["alternate_rejected_response"]=_failure_receipt(alternate,"incomplete_keyed_proposal")
                             raise ProposalDecisionError("incomplete_keyed_proposal")
                         try:
-                            entries=_native_proposals(alternate,targets,aliases,require_advisory=native_review,
-                                allow_evidence=evidence_provider is not None,reference_ids=reference_ids,
-                                allow_visual=allow_visual)
+                            entries=_native_proposals(alternate,targets,aliases,**decode)
                         except ProposalDecisionError as rejected:
                             receipt["alternate_rejected_response"]=_failure_receipt(alternate,str(rejected))
                             if native_review:
-                                # Persist rejected attempts without admitting any proposal. Isolate
-                                # repeated focus failures at existing atomic-unit boundaries.
-                                if str(rejected) in ("invalid_evidence_focus","invalid_caption_question") and split_points(start,end):
-                                    state["split"]=True
-                                    progress.save()
-                                    receipt["outcome"]="subdivided_invalid_focus"
-                                    subdivide(start,end,range_index,"proposal_focus_recovery")
-                                    continue
+                                # Persist rejected attempts without admitting any proposal.
                                 progress.save()
                             raise
                         receipt["outcome"]="complete"
@@ -2682,6 +2787,8 @@ def review_translated_utterances(
                 decision = {"target_id":uid, **item["evidence_request"]}
                 out[i]["translation_review_evidence_assessment"] = decision
                 evidence_assessments.append(decision)
+                if item.get("evidence_request_admission"):
+                    evidence_request_admissions.append({"target_id":uid,**item["evidence_request_admission"]})
                 out[i]["translation_review_proposal_request_sha256"]=state["proposal_request_sha256"]
                 if literal_provider is not None:
                     out[i]["translation_review_literal_context_sha256"]=digest(state["snapshot"]["literal_context"])
@@ -3073,6 +3180,7 @@ def review_translated_utterances(
             "recording_context_receipts": context_receipts, "discourse_terms": discourse_ledger,
             **({"series_glossary": {"sha256": digest(series_seed), "terms": len(series_seed)}} if series_seed else {}),
             "evidence_assessments": evidence_assessments,
+            "evidence_request_admissions": evidence_request_admissions,
             **({"literal_context_policy":literal_context.POLICY,
                 "retained_literal_receipts":retained_literals} if literal_provider is not None else {}),
             "scene_observations":scene_ledger,

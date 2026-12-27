@@ -17,7 +17,8 @@ def caption_question_mismatch(kind, focus, question):
 
     Reject the reserved literal even with copied trailing instructions in
     another focus. This is a protocol check, not an arbitrary semantic intent
-    classifier. Never rewrite a model nomination or infer one from its reason.
+    classifier. ``normalized_evidence_request`` decides which mismatches are
+    unambiguous; no intent is ever inferred from the nomination's reason.
     """
     if not isinstance(question, str):
         return False
@@ -25,6 +26,31 @@ def caption_question_mismatch(kind, focus, question):
         return kind != "visual" or question != CAPTION_QUESTION
     reserved = " ".join(CAPTION_QUESTION.casefold().split()).rstrip(".")
     return reserved in " ".join(question.casefold().split())
+
+
+def normalized_evidence_request(request):
+    """Correct only a contradiction whose intent the request itself settles.
+
+    Returns None when nothing unambiguous applies. The referenced occurrence
+    and the modality are never changed.
+    """
+    kind, focus, question = request["kind"], request["focus"], request["question"]
+    fixed = dict(request)
+    if kind == "visual" and focus == CAPTION_FOCUS:
+        # Caption focus has exactly one admissible question.
+        fixed["question"] = CAPTION_QUESTION
+    elif kind == "visual" and " ".join(question.casefold().split()).rstrip(".") == (
+            " ".join(CAPTION_QUESTION.casefold().split()).rstrip(".")):
+        # Exactly the reserved question. With anything added it may be a
+        # genuinely mixed request, which is not guessed at.
+        fixed["focus"], fixed["question"] = CAPTION_FOCUS, CAPTION_QUESTION
+    elif kind == "acoustic" and focus == "speech_activity":
+        fixed["focus"] = "none"
+    elif kind == "none" and not request["reference_id"] and not question:
+        fixed["focus"] = "none"
+    # The reason is diagnostic; its length does not decide the request.
+    fixed["reason"] = request["reason"].strip()[:500]
+    return fixed if fixed != request else None
 
 
 def _number(value):

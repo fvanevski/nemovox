@@ -89,9 +89,9 @@ The former `subtitle_condensation` role and related extra-pass options are retir
 ### Review response recovery
 
 Evidence nomination schemas constrain modality and focus together: acoustic and none require
-focus none; only visual supports visual foci. Invalid decisions still fail strict admission.
-Keyed proposal recovery explicitly diagnoses incompatible focus; if it repeats in a multi-unit
-batch, bounded subdivision at existing connected-unit boundaries isolates the failed unit.
+focus none; only visual supports visual foci. An incompatible request is corrected when its
+intent is unambiguous and otherwise withdrawn; the translation is kept either way, and the
+outcome is recorded in `evidence_request_admissions` (see `SEMANTIC_CONTROLS.md`).
 Supplementary proposals receive explicit per-occurrence admissible caption IDs, including
 empty choices. One keyed recovery of a citation-specific error reconsiders the complete
 connected allocation using the same admitted observations, with no new media acquisition.

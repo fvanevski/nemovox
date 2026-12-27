@@ -365,7 +365,10 @@ def test_explicit_advisory_decisions_are_required_in_direct_and_keyed_proposals(
     base={"utterance_id":"u","corrected_text":"B","reason":"meaning"}
     none={"kind":"none","reference_id":"","question":"","reason":"text sufficient","focus":"none"}
     for item in (base,{**base,"discourse_terms":[]},{**base,"evidence_request":none},
-                 {**base,"discourse_terms":[],"evidence_request":{**none,"reference_id":"u"}}):
+                 {**base,"discourse_terms":[],"evidence_request":None},
+                 {**base,"discourse_terms":[],"evidence_request":{**none,"kind":"other"}},
+                 {**base,"discourse_terms":[],"evidence_request":{**none,"reference_id":None}},
+                 {**base,"discourse_terms":[],"evidence_request":{k:v for k,v in none.items() if k!="focus"}}):
         with pytest.raises(ProposalDecisionError):
             _native_proposals(reply({"reviews":[item]}),[target],require_advisory=True)
     item={**base,"discourse_terms":[],"evidence_request":none}
@@ -379,8 +382,10 @@ def test_explicit_advisory_decisions_are_required_in_direct_and_keyed_proposals(
                              require_advisory=True)==result
     visual={**item,"evidence_request":{"kind":"visual","reference_id":"u","question":"Read caption",
                                       "reason":"Ambiguous source","focus":"text"}}
-    with pytest.raises(ProposalDecisionError):
-        _native_proposals(reply({"reviews":[visual]}),[target],require_advisory=True,allow_evidence=False)
+    disabled=_native_proposals(reply({"reviews":[visual]}),[target],require_advisory=True,allow_evidence=False)["u"]
+    assert disabled["corrected_text"]=="B" and disabled["evidence_request"]["kind"]=="none"
+    assert disabled["evidence_request_admission"]=={"outcome":"withdrawn","reason":"invalid_evidence_nomination",
+                                                    "submitted":visual["evidence_request"]}
 
 
 def test_explicit_none_avoids_acquisition_and_extra_calls():
@@ -657,55 +662,302 @@ class NominationModel(Model):
             for key,uid in payload["response_keys"].items()}})
 
 
-@pytest.mark.parametrize("persistent", [False, True])
-def test_invalid_reference_is_recovered_or_rejected_before_durable_admission(tmp_path,persistent):
+def test_unknown_reference_is_withdrawn_without_losing_the_batch_or_claiming_evidence(tmp_path):
+    rows=[row(0,"甲。","A."),row(1,"乙。","B.")]
+    a,b=[r["id"] for r in rows]
+    provider=Provider()
+    bad=evidence_request("missing-event")
+    def propose(t,payload):
+        if t["utterance_id"]==b:
+            return {"corrected_text":"Better B."}
+        return {"corrected_text":"Better A.","evidence_request":bad}
+    cp=tmp_path/"progress.json"
+    out,report=run(rows,NominationModel(propose),evidence_provider=provider,checkpoint_path=cp)
+    assert report["status"]=="completed" and report["proposal_recoveries"]==[]
+    assert [r["translated_text"] for r in out]==["Better A.","Better B."]
+    # Nothing was acquired, and nothing says it was.
+    assert provider.requests==[] and report["review_execution"]["provider_requests"]==0
+    assert "translation_review_evidence" not in out[0]
+    assert out[0]["translation_review_evidence_assessment"]["kind"]=="none"
+    assert report["evidence_request_admissions"]==[
+        {"target_id":a,"outcome":"withdrawn","reason":"unknown_evidence_reference","submitted":bad}]
+    fresh=Provider()
+    again,receipt=run(rows,Model(lambda t,p:pytest.fail("completed proposal regenerated")),
+                      evidence_provider=fresh,checkpoint_path=cp)
+    assert again==out and receipt["api_calls"]==0 and fresh.requests==[]
+    assert receipt["evidence_request_admissions"]==report["evidence_request_admissions"]
+    # A rehashed record cannot hide the withdrawal.
+    doc=json.loads(cp.read_text())
+    wrapped,=doc["records"].values()
+    wrapped["record"]["entries"][a].pop("evidence_request_admission")
+    wrapped["sha256"]=digest(wrapped["record"])
+    cp.write_text(json.dumps(doc))
+    _,tampered=run(rows,Model(propose),evidence_provider=Provider(),checkpoint_path=cp)
+    assert any("initial nomination mismatch" in e for e in tampered["errors"])
+
+
+def test_valid_reference_may_name_another_occurrence(tmp_path):
     rows=[row(0,"甲。","A."),row(1,"乙。","B.")]
     a,b=[r["id"] for r in rows]
     provider=Provider()
     def propose(t,payload):
-        uid=t["utterance_id"]
-        if uid!=a:
+        if t["utterance_id"]==b:
             return {"corrected_text":"B."}
-        if "supplementary_observations" in payload:
-            return {"corrected_text":"A."}
-        ref=b if "response_keys" in payload and not persistent else "missing-event"
-        return {"corrected_text":"A.","evidence_request":evidence_request(ref)}
-    cp=tmp_path/"progress.json"
-    model=NominationModel(propose)
-    out,report=run(rows,model,cfg=config(batch_size=1),evidence_provider=provider,checkpoint_path=cp)
-    assert len(report["proposal_recoveries"])==1
-    assert "unknown_evidence_reference" in json.dumps(report["proposal_recoveries"])
-    assert not report["supplementary_proposal_errors"]
-    records=[w["record"] for w in json.loads(cp.read_text())["records"].values()]
-    if persistent:
-        assert report["status"]=="completed_with_errors"
-        assert provider.requests==[]
-        assert out[0]["translated_text"]=="A."
-        assert out[0]["translation_review_status"]=="review_error_preserved_machine_translation"
-        assert all(a not in (r["entries"] or {}) for r in records)
-        # The failed proposal never becomes durable successful work; retry
-        # can actually regenerate it while the completed neighbor is reused.
-        def corrected(t,payload):
-            assert t["utterance_id"]==a
-            return {"corrected_text":"A.",**({} if "supplementary_observations" in payload else
+        return {"corrected_text":"A.",**({} if "supplementary_observations" in payload else
                 {"evidence_request":evidence_request(b)})}
-        final,receipt=run(rows,Model(corrected),cfg=config(batch_size=1),
-            evidence_provider=provider,checkpoint_path=cp)
-        assert receipt["status"]=="completed" and receipt["cache_hits"]==1
-        assert final[1]==out[1]
-    else:
-        assert report["status"]=="completed"
-        assert report["proposal_recoveries"][0]["outcome"]=="complete"
-        final=out
-    # A valid reference may name a different real occurrence, not only the
-    # current target or the current packed batch.
+    cp=tmp_path/"progress.json"
+    out,report=run(rows,Model(propose),cfg=config(batch_size=1),evidence_provider=provider,checkpoint_path=cp)
+    assert report["status"]=="completed" and report["evidence_request_admissions"]==[]
     assert provider.requests==[
         (a,{k:v for k,v in evidence_request(b).items() if k!="reason"})]
-    assert final[0]["translation_review_evidence"]["status"]=="observed"
+    assert out[0]["translation_review_evidence"]["status"]=="observed"
     fresh_provider=Provider()
     again,receipt=run(rows,Model(lambda t,p:pytest.fail("completed proposal regenerated")),
         cfg=config(batch_size=1),evidence_provider=fresh_provider,checkpoint_path=cp)
-    assert again==final and receipt["api_calls"]==0 and fresh_provider.requests==[]
+    assert again==out and receipt["api_calls"]==0 and fresh_provider.requests==[]
+
+
+@pytest.mark.parametrize("request_fields,expected,reason",[
+    # Unambiguous: the request itself settles what was meant.
+    ({"kind":"visual","focus":"text","question":"CAPTION"},{"focus":"caption"},"invalid_caption_question"),
+    ({"kind":"visual","focus":"scene","question":"caption, loosely"},{"focus":"caption","question":"CAPTION"},
+     "invalid_caption_question"),
+    ({"kind":"visual","focus":"caption","question":"What do the subtitles say?"},{"question":"CAPTION"},
+     "invalid_caption_question"),
+    ({"kind":"acoustic","focus":"speech_activity"},{"focus":"none"},"invalid_evidence_focus"),
+    ({"kind":"visual","focus":"scene","reason":"x"*501},{"reason":"x"*500},"missing_or_invalid_evidence_assessment"),
+    ({"kind":"none","focus":"scene","reference_id":"","question":""},{"focus":"none"},"invalid_evidence_focus"),
+    # Ambiguous or impossible: withdrawn, never guessed.
+    ({"kind":"visual","focus":"text","question":"CAPTION Who points to it?"},None,"invalid_caption_question"),
+    ({"kind":"acoustic","focus":"none","question":"CAPTION"},None,"invalid_caption_question"),
+    ({"kind":"acoustic","focus":"scene"},None,"invalid_evidence_focus"),
+    ({"kind":"visual","focus":"none"},None,"invalid_evidence_focus"),
+    ({"kind":"visual","focus":"caption","reference_id":"gone"},None,"invalid_caption_question"),
+    ({"kind":"visual","focus":"scene","reference_id":"gone"},None,"unknown_evidence_reference"),
+    ({"kind":"visual","focus":"scene","question":" "},None,"invalid_evidence_nomination"),
+    ({"kind":"visual","focus":"scene","question":"q"*501},None,"invalid_evidence_nomination"),
+    ({"kind":"visual","focus":"scene","reason":" "},None,"missing_or_invalid_evidence_assessment"),
+    ({"kind":"none","focus":"none"},None,"none_evidence_assessment_has_request"),
+])
+def test_faulty_evidence_request_is_corrected_only_when_unambiguous(request_fields,expected,reason):
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION
+    from nvidia_transcribe.translation_review import _advisory_decision, _native_proposals
+    def text(value):
+        if value=="caption, loosely":
+            return CAPTION_QUESTION.upper().replace(" ","  ").rstrip(".")
+        return value.replace("CAPTION",CAPTION_QUESTION) if isinstance(value,str) else value
+    submitted={"reference_id":"u","question":"What is shown?","reason":"Ambiguous source",
+               **{k:text(v) for k,v in request_fields.items()}}
+    item={"utterance_id":"u","corrected_text":"B","reason":"meaning","discourse_terms":[],
+          "evidence_request":submitted}
+    policy=dict(allow_evidence=True,reference_ids={"u"})
+    row_,=_native_proposals(reply({"reviews":[item]}),[{"utterance_id":"u","machine_translation":"A"}],
+                            require_advisory=True,**policy).values()
+    assert row_["corrected_text"]=="B" and row_["changed"] is True
+    assert _advisory_decision(row_,**policy)==row_["evidence_request"]
+    assert row_["evidence_request_admission"]=={
+        "outcome":"withdrawn" if expected is None else "corrected","reason":reason,"submitted":submitted}
+    if expected is None:
+        assert row_["evidence_request"]=={"kind":"none","reference_id":"","question":"","focus":"none",
+                                          "reason":"Withdrawn by the application: "+reason}
+    else:
+        assert row_["evidence_request"]=={**submitted,**{k:text(v) for k,v in expected.items()}}
+
+
+def _joined(rows):
+    for group in connected_units.nominate(rows):
+        record={**connected_units.request_record(group,[]),"joint_mt":"Take that.","joint_input_tokens":8}
+        for r in group:
+            r["translation_unit_candidate"]=deepcopy(record)
+    return rows
+
+
+class RowModel(NominationModel):
+    """Answers a partial retry only for its response keys; records what was asked."""
+    def __init__(self,propose):
+        super().__init__(propose)
+        self.asked=[]
+    def complete(self,*,messages,**kw):
+        p=json.loads(messages[-1]["content"])
+        if "target_utterances" in p and "supplementary_observations" not in p:
+            keys=p.get("response_keys")
+            self.asked.append(list(keys.values()) if keys else [t["utterance_id"] for t in p["target_utterances"]])
+            if keys:
+                assert ("Only the targets listed in response_keys" in messages[0]["content"])==(
+                    len(keys)<len(p["target_utterances"]))
+        return super().complete(messages=messages,**kw)
+
+
+@pytest.mark.parametrize("bad",[{"corrected_text":" "},{"corrected_text":None},{"evidence_request":None}])
+@pytest.mark.parametrize("joined",[False,True])
+def test_defective_row_retries_only_its_owned_passage(tmp_path,bad,joined):
+    rows=[row(0,"拿","Take",start=1,end=2),row(1,"那个","that.",start=2.1,end=3),
+          row(2,"好了。","All right.",start=6,end=7)]
+    if joined:
+        _joined(rows)
+        assert connected_units.groups(rows)==[[0,1],[2]]
+    a,b,c=[r["id"] for r in rows]
+    affected=[a,b] if joined else [b]
+    def propose(t,p):
+        uid=t["utterance_id"]
+        retry="response_keys" in p
+        text={a:"Grab" if retry else "Take",b:"that one.",c:"Fine."}[uid]
+        return {"corrected_text":text,**(bad if uid==b and not retry else {})}
+    cp=tmp_path/"progress.json"
+    client=RowModel(propose)
+    out,report=run(rows,client,checkpoint_path=cp)
+    assert client.asked==[[a,b,c],affected]
+    assert report["status"]=="completed" and report["errors"]==[]
+    assert [r["translated_text"] for r in out]==["Grab" if joined else "Take","that one.","Fine."]
+    recovery,=report["proposal_recoveries"]
+    assert recovery["target_ids"]==affected and list(recovery["rejected_rows"])==[b]
+    assert recovery["outcome"]=="complete"
+    again,receipt=run(rows,Model(lambda t,p:pytest.fail("regenerated")),checkpoint_path=cp)
+    assert again==out and receipt["api_calls"]==0
+    # Corrective repair reads the same first proposals and their real source request.
+    from nvidia_transcribe.corrective_realization import _initial_entries
+    from nvidia_transcribe.translation_review import _entry, initial_proposal_ref
+    from nvidia_transcribe.review_projection import replay_comparisons
+    doc=json.loads(cp.read_text())
+    wrapped,=doc["records"].values()
+    record=wrapped["record"]
+    replay=replay_comparisons({"utterances":out,"source_language":"zh","translation_review":report},doc)
+    assert replay["decision_count"]==2
+    targets=[_entry(r,i) for i,r in enumerate(rows)]
+    first=_initial_entries(record,targets)
+    assert {uid:x["corrected_text"] for uid,x in first.items()}=={r["id"]:r["translated_text"] for r in out}
+    ref=record["proposal_row_recovery"]["request_sha256"]
+    assert initial_proposal_ref(record,affected)==ref!=record["proposal_request_sha256"]
+    assert initial_proposal_ref(record,[c])==record["proposal_request_sha256"]
+    # Rehashed records cannot widen, narrow, drop or redirect the recovery.
+    original=deepcopy(record["proposal_row_recovery"])
+    for change in ({"target_ids":[a,b,c]},{"target_ids":[]},{"target_ids":[c]},
+                   {"request_sha256":record["proposal_request_sha256"]},None):
+        if change is None:
+            record.pop("proposal_row_recovery")
+        else:
+            record["proposal_row_recovery"]={**original,**change}
+        wrapped["sha256"]=digest(record)
+        cp.write_text(json.dumps(doc))
+        _,tampered=run(rows,Model(propose),checkpoint_path=cp)
+        assert tampered["status"]=="completed_with_errors" and tampered["api_calls"]==0
+
+
+@pytest.mark.parametrize("persistent",[False,True])
+def test_failed_row_retry_falls_back_to_one_whole_batch_attempt(tmp_path,persistent):
+    rows=[row(0,"甲。","A."),row(1,"乙。","B.")]
+    a,b=[r["id"] for r in rows]
+    class Counting(RowModel):
+        def propose_for(self,t,p):
+            whole=len(p.get("response_keys",{}))==2
+            good=t["utterance_id"]==a or whole and not persistent
+            return {"corrected_text":"Better." if good else ""}
+    client=Counting(None)
+    client.propose=client.propose_for
+    cp=tmp_path/"progress.json"
+    out,report=run(rows,client,checkpoint_path=cp)
+    assert client.asked==[[a,b],[b],[a,b]]
+    assert [x["outcome"] for x in report["proposal_recoveries"] if "outcome" in x]==(
+        ["whole_batch_recovery"] if persistent else ["whole_batch_recovery","complete"])
+    if persistent:
+        assert report["status"]=="completed_with_errors"
+        assert [r["translated_text"] for r in out]==["A.","B."]
+        return
+    assert report["status"]=="completed" and [r["translated_text"] for r in out]==["Better.","Better."]
+    record,=[w["record"] for w in json.loads(cp.read_text())["records"].values()]
+    assert "proposal_row_recovery" not in record
+    again,receipt=run(rows,Model(lambda t,p:pytest.fail("regenerated")),checkpoint_path=cp)
+    assert again==out and receipt["api_calls"]==0
+
+
+def test_cut_off_row_retry_is_not_admitted(tmp_path):
+    rows=[row(0,"甲。","A."),row(1,"乙。","B.")]
+    b=rows[1]["id"]
+    class CutOff(RowModel):
+        def complete(self,*,messages,**kw):
+            answer=super().complete(messages=messages,**kw)
+            if len(json.loads(messages[-1]["content"]).get("response_keys",{}))==1:
+                answer["choices"][0]["finish_reason"]="length"
+            return answer
+    def propose(t,p):
+        keys=p.get("response_keys",{})
+        text={0:"" if t["utterance_id"]==b else "First.",1:"Cut off.",2:"Whole."}[len(keys)]
+        return {"corrected_text":text}
+    client=CutOff(propose)
+    out,report=run(rows,client,checkpoint_path=tmp_path/"progress.json")
+    assert client.asked==[[r["id"] for r in rows],[b],[r["id"] for r in rows]]
+    assert report["proposal_recoveries"][0]["outcome"]=="whole_batch_recovery"
+    assert report["status"]=="completed" and [r["translated_text"] for r in out]==["Whole.","Whole."]
+
+
+def test_interrupted_row_recovery_does_not_bind_a_later_attempt(tmp_path):
+    rows=[row(0,"甲。","A."),row(1,"乙。","B.")]
+    b=rows[1]["id"]
+    cp=tmp_path/"progress.json"
+    def propose(t,p):
+        return {"corrected_text":"" if t["utterance_id"]==b and "response_keys" not in p else "Better."}
+    run(rows,RowModel(propose),checkpoint_path=cp)
+    doc=json.loads(cp.read_text())
+    wrapped,=doc["records"].values()
+    wrapped["record"]["entries"]=None
+    wrapped["sha256"]=digest(wrapped["record"])
+    cp.write_text(json.dumps(doc))
+    out,report=run(rows,RowModel(lambda t,p:{"corrected_text":"New."}),checkpoint_path=cp)
+    assert report["status"]=="completed" and [r["translated_text"] for r in out]==["New.","New."]
+    again,receipt=run(rows,Model(lambda t,p:pytest.fail("regenerated")),checkpoint_path=cp)
+    assert again==out and receipt["api_calls"]==0
+
+
+def test_row_recovery_must_match_the_rejected_allocations_and_the_same_request():
+    from nvidia_transcribe.translation_review import _initial_proposals
+    targets=[{"utterance_id":u,"machine_translation":u} for u in ("a","b","c")]
+    payload={"target_utterances":targets,"context":"same"}
+    def request(stage,payload,body):
+        return {"stage":stage,"messages":[{"role":"user","content":json.dumps(payload)}],
+                "response":reply({"reviews":body})["choices"]}
+    def state(ids,stage="proposal_recovery",**changes):
+        first=request("proposal",payload,[{"utterance_id":u,"corrected_text":"" if u=="b" else u.upper(),"reason":"r"}
+                                          for u in ("a","b","c")])
+        keys={f"r{i+1:02d}":u for i,u in enumerate(ids)}
+        retry=request(stage,{**payload,"response_keys":keys,**changes},
+                      {k:{"corrected_text":"new "+u,"reason":"r"} for k,u in keys.items()})
+        return {"proposal_request_sha256":digest(first),"requests":{digest(first):first,digest(retry):retry},
+                "proposal_row_recovery":{"request_sha256":digest(retry),"target_ids":list(ids)}}
+    groups=[["a","b"],["c"]]
+    good=_initial_proposals(state(["a","b"]),targets,groups=groups)
+    assert {u:x["corrected_text"] for u,x in good.items()}=={"a":"new a","b":"new b","c":"C"}
+    for forged in (state(["b"]),state(["a","b","c"]),state(["a","b"],stage="proposal"),
+                   state(["a","b"],context="other")):
+        with pytest.raises(ValueError,match="row recovery mismatch"):
+            _initial_proposals(forged,targets,groups=groups)
+    # A retry whose content no longer matches its own identity is not evidence.
+    altered=state(["a","b"])
+    retry=altered["requests"][altered["proposal_row_recovery"]["request_sha256"]]
+    retry["response"][0]["message"]["content"]=retry["response"][0]["message"]["content"].replace("new b","other b")
+    with pytest.raises(ValueError,match="row recovery mismatch"):
+        _initial_proposals(altered,targets,groups=groups)
+    # Even without group membership, a rejected row must be covered.
+    with pytest.raises(ValueError,match="row recovery mismatch"):
+        _initial_proposals(state(["a"]),targets)
+
+
+def test_row_isolation_never_hides_identity_defects():
+    from nvidia_transcribe.translation_review import _native_proposals, ProposalDecisionError
+    targets=[{"utterance_id":u,"machine_translation":u} for u in ("a","b")]
+    good={"corrected_text":"x","reason":"r"}
+    bad={"corrected_text":"","reason":"r"}
+    for values,reason in (
+            ([{"utterance_id":"a",**bad},{"utterance_id":"a",**good},{"utterance_id":"b",**good}],"duplicate_proposal_id"),
+            ([{"utterance_id":"a",**good},{"utterance_id":"a",**bad},{"utterance_id":"b",**good}],"duplicate_proposal_id"),
+            ([{"utterance_id":"a",**bad}],"missing_proposal_ids"),
+            ([{"utterance_id":"a",**good},{"utterance_id":"z",**bad}],"unexpected_proposal_id"),
+            ([{"utterance_id":"a",**good},bad],"invalid_proposal_shape")):
+        with pytest.raises(ProposalDecisionError,match=reason):
+            _native_proposals(reply({"reviews":values}),targets,rejected={})
+    rejected={}
+    kept=_native_proposals(reply({"reviews":[{"utterance_id":"a",**good},{"utterance_id":"b",**bad}]}),
+                           targets,rejected=rejected)
+    assert list(kept)==["a"] and rejected=={"b":"invalid_proposal_text:1"}
 
 
 def test_zero_budget_uses_text_only_schema_and_resumes(tmp_path):
@@ -720,15 +972,14 @@ def test_zero_budget_uses_text_only_schema_and_resumes(tmp_path):
                 assert "Acquisition is disabled" in messages[0]["content"]
             return super().complete(messages=messages,**kw)
     def propose(t,p):
-        if "response_keys" not in p:
-            return {"corrected_text":"A.","evidence_request":evidence_request(rows[0]["id"])}
-        return {"corrected_text":"A."}
+        return {"corrected_text":"A.","evidence_request":evidence_request(rows[0]["id"])}
     p=Provider()
     cp=tmp_path/"progress.json"
     cfg=config(max_evidence_requests_per_batch=0)
     out,report=run(rows,DisabledModel(propose),cfg=cfg,evidence_provider=p,checkpoint_path=cp)
-    assert report["status"]=="completed" and report["api_calls"]==2
-    assert report["proposal_recoveries"][0]["outcome"]=="complete"
+    assert report["status"]=="completed" and report["api_calls"]==1
+    assert report["proposal_recoveries"]==[]
+    assert report["evidence_request_admissions"][0]["outcome"]=="withdrawn"
     assert report["evidence_assessments"][0]["kind"]=="none"
     assert report["supplementary_proposal_errors"]==[] and p.requests==[]
     assert report["review_execution"]["provider_requests"]==0
@@ -1387,8 +1638,7 @@ def test_regenerate_incompatible_visual_checkpoint_without_dependent_context(tmp
     assert summary["scene_observations"]==[]
 
 
-@pytest.mark.parametrize("persistent",[False,True])
-def test_invalid_acoustic_focus_recovery_isolates_atomic_units(tmp_path,persistent):
+def test_acoustic_speech_activity_focus_is_corrected_and_acquired_once(tmp_path):
     rows=[row(0,"甲。","A."),row(1,"乙。","B."),row(2,"丙。","C.")]
     a,b,c=[r["id"] for r in rows]
     originals={r["id"]:r["translated_text"] for r in rows}
@@ -1408,9 +1658,8 @@ def test_invalid_acoustic_focus_recovery_isolates_atomic_units(tmp_path,persiste
                 from nvidia_transcribe.caption_context import CAPTION_QUESTION
                 caption=next(v for v in branches if v["properties"]["focus"]["enum"]==["caption"])
                 assert caption["properties"]["question"]["enum"]==[CAPTION_QUESTION]
-                if "response_keys" in payload:
-                    assert "focus MUST be none" in messages[0]["content"]
-                    assert "incompatible modality and focus" in messages[0]["content"]
+                assert "response_keys" not in payload
+                assert "focus MUST be none" in messages[0]["content"]
             return super().complete(messages=messages,**kw)
 
     def propose(t,p):
@@ -1418,40 +1667,30 @@ def test_invalid_acoustic_focus_recovery_isolates_atomic_units(tmp_path,persiste
         result={"corrected_text":originals[uid]}
         if uid==a and "supplementary_observations" not in p:
             req=evidence_request(a,"acoustic")
-            if persistent or len(p["target_utterances"])>1:
-                req["focus"]="speech_activity"
+            req["focus"]="speech_activity"
             result["evidence_request"]=req
         return result
 
     cp=tmp_path/"progress.json"
     first=FocusModel(propose)
     out,report=run(rows,first,evidence_provider=provider,checkpoint_path=cp)
-    assert any(x["stage"]=="proposal_focus_recovery" for x in report["subdivisions"])
-    assert any(x.get("outcome")=="subdivided_invalid_focus" for x in report["proposal_recoveries"])
-    assert out[1]["translated_text"]=="B." and out[2]["translated_text"]=="C."
+    assert report["status"]=="completed"
+    assert report["subdivisions"]==report["proposal_recoveries"]==[]
+    admission,=report["evidence_request_admissions"]
+    assert admission["target_id"]==a and admission["outcome"]=="corrected"
+    assert admission["submitted"]["focus"]=="speech_activity"
+    assert [r["translated_text"] for r in out]==["A.","B.","C."]
     assert out[1]["translation_review_status"]==out[2]["translation_review_status"]=="unchanged"
     records=[w["record"] for w in json.loads(cp.read_text())["records"].values()]
-    assert any(rec["split"] and rec["entries"] is None for rec in records)
     assert all(item["evidence_request"]["focus"]!="speech_activity"
-               for rec in records for item in (rec["entries"] or {}).values())
-    if persistent:
-        assert report["status"]=="completed_with_errors"
-        assert provider.requests==[]
-        assert out[0]["translation_review_status"]=="review_error_preserved_machine_translation"
-        def corrected(t,p):
-            assert t["utterance_id"]==a
-            return {"corrected_text":"A.",**({} if "supplementary_observations" in p else
-                    {"evidence_request":evidence_request(a,"acoustic")})}
-        out2,report=run(rows,Model(corrected),evidence_provider=provider,checkpoint_path=cp)
-        assert report["status"]=="completed" and report["cache_hits"]==2
-        assert out2[1:]==out[1:]
-    else:
-        assert report["status"]=="completed"
-        out2=out
+               for rec in records for item in rec["entries"].values())
+    # The admission survives the evidence revision of its row.
+    assert any(rec["entries"][a].get("supplement_request_sha256") and
+               rec["entries"][a]["evidence_request_admission"]["outcome"]=="corrected" for rec in records)
     assert len(provider.requests)==1 and provider.requests[0][1]["focus"]=="none"
     replay,summary=run(rows,Model(lambda t,p:pytest.fail("unexpected regenerated proposal")),
                        evidence_provider=Provider(),checkpoint_path=cp)
-    assert replay==out2 and summary["api_calls"]==0
+    assert replay==out and summary["api_calls"]==0
 
 
 @pytest.mark.parametrize("persistent",[False,True])
@@ -2175,8 +2414,8 @@ def test_reserved_caption_question_requires_caption_focus(tmp_path,monkeypatch,k
     assert not vision.calls and provider.cache=={}
 
 
-@pytest.mark.parametrize("persistent",[False,True])
-def test_caption_focus_mismatch_recovers_before_acquisition_and_progress(tmp_path,monkeypatch,persistent):
+@pytest.mark.parametrize("mixed",[False,True])
+def test_caption_question_under_wrong_focus_is_read_once_or_withdrawn(tmp_path,monkeypatch,mixed):
     from nvidia_transcribe.caption_context import CAPTION_QUESTION
     rows=[row(0,"碑子。","Tablet.",start=1,end=2)]
     uid=rows[0]["id"]
@@ -2186,20 +2425,19 @@ def test_caption_focus_mismatch_recovers_before_acquisition_and_progress(tmp_pat
         if "supplementary_observations" in p:
             cap,=p["supplementary_observations"][0]["visible_text"]
             return {"corrected_text":"The cup.","caption_evidence_ids":[cap["caption_id"]]}
-        valid="response_keys" in p and not persistent
         return {"corrected_text":"The object.","evidence_request":{
-            **evidence_request(uid),"focus":"caption" if valid else "text",
-            "question":CAPTION_QUESTION if valid else CAPTION_QUESTION+" Read occurrence-level hints."}}
+            **evidence_request(uid),"focus":"text",
+            "question":CAPTION_QUESTION+(" Who is holding it?" if mixed else "")}}
     cp=tmp_path/"review.json"
     out,report=run(rows,NominationModel(propose),evidence_provider=provider,checkpoint_path=cp)
-    assert len(report["proposal_recoveries"])==1
-    assert "invalid_caption_question" in json.dumps(report["proposal_recoveries"])
-    if persistent:
-        assert report["status"]=="completed_with_errors"
-        assert out[0]["translated_text"]=="Tablet."
-        assert not vision.calls
+    assert report["status"]=="completed" and report["proposal_recoveries"]==[]
+    admission,=report["evidence_request_admissions"]
+    assert admission["reason"]=="invalid_caption_question"
+    assert admission["outcome"]==("withdrawn" if mixed else "corrected")
+    if mixed:
+        assert out[0]["translated_text"]=="The object."
+        assert not vision.calls and "translation_review_evidence" not in out[0]
         return
-    assert report["status"]=="completed"
     assert len(vision.calls)==1
     assert out[0]["translation_review_evidence"]["request"]["focus"]=="caption"
     assert out[0]["source_text"]==rows[0]["source_text"]
@@ -2247,7 +2485,7 @@ class NoVideoProvider(Provider):
                 "occurrences":[{"id":t["utterance_id"],"status":"unknown"} for t in targets]}
 
 
-def test_no_video_modality_schema_and_parser_recover_without_visual(tmp_path):
+def test_no_video_modality_schema_and_parser_withdraw_visual(tmp_path):
     rows=[row(0,"甲。","A.")]
     uid=rows[0]["id"]
     provider=NoVideoProvider()
@@ -2264,13 +2502,14 @@ def test_no_video_modality_schema_and_parser_recover_without_visual(tmp_path):
         if "supplementary_observations" in p:
             return {"corrected_text":"A."}
         return {"corrected_text":"A.","evidence_request":
-                evidence_request(uid,"acoustic" if "response_keys" in p else "visual")}
+                evidence_request(uid,"visual")}
     out,report=run(rows,AudioModel(propose),evidence_provider=provider,
                    checkpoint_path=tmp_path/"progress.json")
     assert report["status"]=="completed"
-    assert "unavailable_visual_nomination" in json.dumps(report["proposal_recoveries"])
-    assert [req["kind"] for _,req in provider.requests]==["acoustic"]
-    assert out[0]["translation_review_evidence_assessment"]["kind"]=="acoustic"
+    assert report["proposal_recoveries"]==[] and provider.requests==[]
+    admission,=report["evidence_request_admissions"]
+    assert (admission["outcome"],admission["reason"])==("withdrawn","unavailable_visual_nomination")
+    assert out[0]["translation_review_evidence_assessment"]["kind"]=="none"
     replay,receipt=run(rows,Model(lambda t,p:pytest.fail("completed review regenerated")),
         evidence_provider=NoVideoProvider(),checkpoint_path=tmp_path/"progress.json")
     assert replay==out and receipt["api_calls"]==0 and receipt["cache_hits"]==1

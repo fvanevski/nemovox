@@ -295,7 +295,7 @@ def validate_assessment_pair(payload, owner, rows):
 
 
 def _initial_entries(record, targets):
-    from nvidia_transcribe.translation_review import _native_proposals
+    from nvidia_transcribe.translation_review import _initial_proposals
     ref=record["proposal_request_sha256"]
     req=_terminal_request(record,ref,("proposal","proposal_recovery"))
     payload=_json(req["messages"])
@@ -304,14 +304,17 @@ def _initial_entries(record, targets):
              and all(all(row.get(k)==t[k] for k in ("source_text","speaker","start","end"))
                      for row,t in zip(actual,targets,strict=True)),
              "Corrective initial source binding mismatch")
-    return _native_proposals({"choices":req["response"]},targets,payload.get("response_keys"))
+    recovery=record.get("proposal_row_recovery")
+    if recovery is not None:
+        _terminal_request(record,recovery["request_sha256"],("proposal_recovery",))
+    return _initial_proposals(record,targets)
 
 
 def plans(record, targets):
     """Derive each opportunity from actual typed comparator and proposal bytes."""
     from nvidia_transcribe.review_execution import (comparison_ownership, evidence_decision_groups,
                                                       keyed_decisions, typed_adequacy_schema)
-    from nvidia_transcribe.translation_review import _passage_groups, _native_proposals
+    from nvidia_transcribe.translation_review import _passage_groups, _native_proposals, initial_proposal_ref
     entries=record["entries"]
     if entries is None:
         return []
@@ -350,7 +353,7 @@ def plans(record, targets):
                  "Corrective base proposal mismatch")
         primary=_candidate("primary",members,[r["machine_translation"] for r in owned],None)
         proposal=_candidate("proposal",members,[r["proposed_translation"] for r in owned],
-                            entries[members[0]].get("supplement_request_sha256") or record["proposal_request_sha256"])
+                            entries[members[0]].get("supplement_request_sha256") or initial_proposal_ref(record,members))
         states={role:disposition(decision,role) for role in ("original","proposal")}
         incumbent=proposal if decision["choice"]=="proposal" else primary
         # A supported incumbent does not warrant generation. But a material
@@ -413,7 +416,7 @@ def plans(record, targets):
             _require(all(entries[uid]["corrected_text"]==initial[uid]["corrected_text"] for uid in members),
                      "Corrective initial candidate mismatch")
         earlier=_candidate("earlier",members,[initial[uid]["corrected_text"] for uid in members],
-                           record["proposal_request_sha256"]) if supplemental is not None else None
+                           initial_proposal_ref(record,members)) if supplemental is not None else None
         if earlier and earlier["allocation"] in (primary["allocation"],proposal["allocation"]):
             earlier=None
         earlier_allowed=earlier is not None and (
