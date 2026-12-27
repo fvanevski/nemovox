@@ -790,7 +790,7 @@ def generate_subtitles(
                 if picture_cards._has_video_stream(Path(media_path)):
                     card_resource = lifecycle_resources.get("visual_inspection", lifecycle_resources["translation_review"])
                     with managed_text_client(
-                        lifecycle, card_resource, timeout_s=90.0,
+                        lifecycle, card_resource, timeout_s=cfg.translation_review.timeout_s,
                         wire_protocol=cfg.translation_review.wire_protocol, uses=cfg.translation_review.reasoning,
                     ) as card_client:
                         card_rec = picture_cards.scan_picture_cards(

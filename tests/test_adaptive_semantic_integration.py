@@ -11,7 +11,7 @@ from nvidia_transcribe.review_projection import replay_comparisons
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
 from nvidia_transcribe.source_interpretation import interpret_batch, RejectedInterpretationResponse
 from nvidia_transcribe.review_execution import ReviewProgress
-from test_recording_review import Model, config, row, run
+from test_recording_review import Model, config, reply, row, run
 from test_semantic_processing import Client, view, settings
 
 
@@ -224,3 +224,56 @@ def test_continuity_word_boundary_does_not_nominate_existing_exact_term():
           "accepted_target_ids":[rows[0]["id"]],
           "interpretation":{"kind":"title","confidence":"supported","mentions":[]}}
     assert auto.continuity_opportunities(rows[1:],[term])==[]
+
+
+@pytest.mark.parametrize("use", ["interpretation", "adjudication"])
+@pytest.mark.parametrize("first", ["refused", "answered"])
+def test_changed_interpretation_settings_start_the_automatic_stage_again(tmp_path, first, use):
+    from nvidia_transcribe.ninfer_messages_client import RequestNotSent
+    from nvidia_transcribe.reasoning_uses import ReasoningUses
+    rows = [row(0, "明皇来了。", "Emperor came."), row(1, "明皇走了。", "Emperor left.")]
+    rows[0]["review_source_uncertainty"] = {
+        "schema": "nemovox-review-source-uncertainty/v1", "source_id": rows[0]["id"],
+        "source_text_sha256": text_digest(rows[0]["source_text"]), "source_unit_ids": [],
+        "source_truth_accepted": False, "source_quality_status": "",
+        "nominations": [{"kind": "entity_variant", "proposal_id": "p", "citations": [
+            {"source_id": rows[0]["id"], "character_span": [0, 2], "quote": "明皇"}]}]}
+
+    class Staged(Model):
+        def __init__(self, budget, refuse=False):
+            super().__init__(lambda t, p: {"corrected_text": "A defensible candidate."})
+            self.reasoning_uses = ReasoningUses.from_mapping({use: {"thinking_budget": budget}}, {})
+            self.refuse, self.interpretations = refuse, 0
+
+        def for_use(self, name):
+            return self
+
+        def complete(self, *, messages, **kwargs):
+            payload = json.loads(messages[-1]["content"])
+            if "owned_keys" not in payload:
+                return super().complete(messages=messages, **kwargs)
+            stage = "adjudication" if "hypotheses" in payload else "interpretation"
+            self.interpretations += stage == use
+            if self.refuse and stage == use:
+                raise RequestNotSent("refused")
+            sources = {r["id"]: r["source_text"] for r in payload["source_rows"]}
+            answer = ({"core": "core", "h1": "first", "h2": "second", "material_uncertainty": "identity",
+                       "incidental_uncertainty": ""} if stage == "interpretation"
+                      else {"choice": "unresolved", "core": "core", "reason": "a"})
+            return reply({stage: {key: {**answer, "support": [{"source_id": uid, "quote": sources[uid]}]}
+                                  for key, uid in payload["owned_keys"].items()}})
+
+    def review(model):
+        path = tmp_path / "review.json"
+        out, report = run(rows, model, cfg=config(batch_size=1), checkpoint_path=path, adaptive_semantics=True)
+        if report["status"] == "completed":  # offline checks use the recorded settings
+            replay_comparisons({"utterances": out, "source_language": "zh", "translation_review": report},
+                               json.loads(path.read_bytes()))
+        return report["status"]
+
+    model = Staged(1024, refuse=first == "refused")
+    assert (review(model) == "completed") == (first == "answered") and model.interpretations == 1
+    changed = Staged(2048)
+    assert review(changed) == "completed" and changed.interpretations == 1
+    same = Staged(2048)
+    assert review(same) == "completed" and same.interpretations == 0

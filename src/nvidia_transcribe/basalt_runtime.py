@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 
 from nvidia_transcribe.qwen4_runtime import ObservedCheckpoint, ObservedFile, source_observation
 from nvidia_transcribe.selected_models import QWEN4_ENDPOINT, QWEN4_PORT, digest, file_sha, require
@@ -24,13 +25,24 @@ RUNTIME_MAX_S = 18000
 # The private session keeps only these server settings from the operator's file.
 # Listeners, origins, credentials, idle unloading and shared totals are its own.
 _SERVER_KEYS = frozenset({"force-call-on-reopen", "max-payload-mib", "queue-timeout"})
+# Settings that write request data to files, or run something whose identity is not bound.
+_REFUSED = re.compile(r"(diag|dump|trace)-.*|draft-log|expert-profile-save.*|tokens-file|vision-exe|adapter|base")
+_DISK_CACHE = re.compile(r"conversation-cache-(dir|disk-.*)")
 
 
 def python_path(resource):
     return str(Path(resource.runtime_cwd) / ".venv/bin/python")
 
 
+def _named(section):
+    """Option names as Basalt itself reads them (case, ``_`` and ``--`` are free)."""
+    named = {str(k).strip().lower().replace("_", "-").removeprefix("--"): v for k, v in section.items()}
+    require(len(named) == len(section), "basalt_config_duplicate_option")
+    return named
+
+
 def validate_config(text, checkpoint):
+    """The operator's configuration with canonical option names."""
     config = json.loads(text, object_pairs_hook=unique_object)
     require(isinstance(config, dict) and config.get("version") == 2
             and set(config) <= {"version", "server", "engine", "models"}
@@ -39,28 +51,37 @@ def validate_config(text, checkpoint):
     models = config.get("models")
     require(isinstance(models, list) and len(models) == 1 and isinstance(models[0], dict),
             "basalt_config_single_model")
-    model = models[0]
+    server, engine, model = (_named(s) for s in (config.get("server", {}), config.get("engine", {}), models[0]))
+    require(not any(_REFUSED.fullmatch(k) for k in (*engine, *model)), "basalt_config_refused_option")
     require(model.get("alias") == "chat", "basalt_config_model_alias")
     path = model.get("model")
     require(isinstance(path, str) and Path(path).is_absolute()
             and str(Path(path).resolve(strict=True)) == str(checkpoint),
             "basalt_config_checkpoint_binding")
-    require(type(model.get("max-context")) is int and 256 < model["max-context"] <= 262144,
-            "basalt_config_context_limit")
-    require(model.get("max-running", 1) == 1, "basalt_config_single_flight")
-    require(not ({"api-key", "api-key-file"} & set(config.get("server", {}))), "basalt_config_credentials")
-    return config
+    # A model entry's own setting wins over the shared engine section.
+    effective = {**engine, **model}
+    context, running = effective.get("max-context"), effective.get("max-running", 1)
+    require(type(context) is int and 256 < context <= 262144, "basalt_config_context_limit")
+    require(type(running) is int and running == 1, "basalt_config_single_flight")
+    require(not any(re.sub("[^a-z]", "", k).startswith("apikey") for k in (*server, *effective)),
+            "basalt_config_credentials")
+    return {"version": 2, "server": server, "engine": engine, "models": [model]}
 
 
 def private_config_text(text, checkpoint):
     """The owned session's configuration: the operator's model and engine settings,
-    on the owned loopback port, with nothing written to a shared location."""
+    on the owned loopback port. Basalt still appends counters and timings, never request
+    text, to its own per-model ``engine.log``."""
     config = validate_config(text, checkpoint)
-    server = {k: v for k, v in config.get("server", {}).items() if k in _SERVER_KEYS}
+    server = {k: v for k, v in config["server"].items() if k in _SERVER_KEYS}
     server.update({"host": "127.0.0.1", "port": QWEN4_PORT, "request-lines": True})
     # A conversation cache on disk would keep dialogue after the session ends.
-    engine = {**config.get("engine", {}), "conversation-cache-disk-mib": 0}
-    return json.dumps({**config, "server": server, "engine": engine}, ensure_ascii=False, indent=1) + "\n"
+    engine, model = ({k: v for k, v in section.items() if not _DISK_CACHE.fullmatch(k)}
+                     for section in (config["engine"], config["models"][0]))
+    engine["conversation-cache-disk-mib"] = 0
+    model["max-running"] = 1
+    return json.dumps({**config, "server": server, "engine": engine, "models": [model]},
+                      ensure_ascii=False, indent=1) + "\n"
 
 
 def server_source(root):
@@ -133,7 +154,9 @@ class BasaltSnapshot:
 
     @property
     def _model(self):
-        return json.loads(self.config_text)["models"][0]
+        """The model's effective settings: its own entry over the shared engine section."""
+        config = json.loads(self.config_text)
+        return {**_named(config.get("engine", {})), **_named(config["models"][0])}
 
     @property
     def context_limit(self):
@@ -164,7 +187,7 @@ class BasaltSnapshot:
                           "config": self.config.receipt(), "checkpoint": self.checkpoint.receipt()},
                 "server_source": self.server, "declared_context_limit": self.context_limit,
                 "requested_engine": config.get("engine", {}),
-                "requested_model": {k: v for k, v in self._model.items() if k != "model"},
+                "requested_model": {k: v for k, v in config["models"][0].items() if k != "model"},
                 "observed_source": self.observed_source,
                 "publisher_revision_binding": "UNVERIFIED_OPERATOR_MANAGED",
                 "binary_source_binding": "UNVERIFIED"}

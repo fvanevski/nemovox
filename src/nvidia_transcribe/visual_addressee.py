@@ -17,7 +17,8 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from nvidia_transcribe import reasoning_uses
-from nvidia_transcribe.ninfer_messages_client import image_content_block
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent, VerifiedNativeError, image_content_block
+from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 
 SCHEMA = "visual_addressee/v1"
 DEFAULT_MAX_CHECKS = 12
@@ -352,6 +353,7 @@ def observe_visual_addressees(
             ),
         })
 
+        unavailable = False
         try:
             resp = complete_fn(
                 messages=[
@@ -394,6 +396,8 @@ def observe_visual_addressees(
                     "visible_people_gender": visible,
                     "grounded": grounded,
                 }
+        except RequestNotSent:
+            raise
         except Exception as exc:
             failed += 1
             items[uid] = {
@@ -401,8 +405,13 @@ def observe_visual_addressees(
                 "status": "failed",
                 "error": type(exc).__name__,
             }
+            # A settled failure of one request says nothing about the next line.
+            unavailable = (isinstance(exc, ResourceLifecycleError)
+                           and not isinstance(exc, VerifiedNativeError))
         if ckpt is not None:
             _atomic_write(ckpt, {"schema": SCHEMA, "binding": binding, "items": items})
+        if unavailable:
+            break  # the model cannot serve this stage: do not start it again per line
 
     return admitted, {
         "schema": SCHEMA,

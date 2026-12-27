@@ -47,13 +47,13 @@ Every call to a reasoning model is a named use. The optional top-level `reasonin
 | `sign_translation` | reviews on-screen sign translations | high | 2048 | 8192 |
 | `narrative_context`, `continuity_smoothing`, `interpretation`, `adjudication` | optional semantic stages | xhigh, xhigh, low, low | 2048, 1024, 2048, 1024 | 16384, 8192, 8192, 8192 |
 
-- `effort` is `none`, `low`, `medium`, `high` or `xhigh`. `none` turns thinking off. A model may lack a level (Qwen4 on Basalt has no `medium`); such a request is refused, never changed to another level.
+- `effort` is `none`, `low`, `medium`, `high` or `xhigh`. `none` turns thinking off. A model may lack a level (Qwen4 on Basalt has no `medium`). The running model reports its levels, so the job then stops before sending that request; the level is never changed for you.
 - `thinking_budget` is 0 with `none`, otherwise at least 1024. `max_tokens` covers thinking and answer together, and part of it is reserved for the answer. When only `thinking_budget` changes, the limit is recalculated so the answer keeps its built-in room.
 - `resource` names any configured `ninfer_qwen4` or `basalt` resource. Without it the use runs on the `translation_review` resource.
 - **Default models.** `translation_review` is `qwen4_basalt`; `picture_cards` and `visual_addressee` use `qwen4_local` (NInfer), which found more real cards and made fewer unsupported addressee claims in the #189 comparison. These two exceptions apply only while `translation_review` is left at its default. A configuration that sets `roles.translation_review` gets every use on that resource, except those its own `reasoning` section names.
 - A per-run `--semantic-config` stage setting wins over this section for `proposal` (also `evidence_proposal`), `comparison`, `interpretation` and `adjudication`.
 - Unknown uses, unknown keys and impossible limits are refused when the configuration loads. A chosen resource whose files are missing is refused before recognition starts.
-- Settings and the actual runtime are bound into each stage's checkpoint. Changing them starts that stage again; offline rerender checks earlier answers with the settings they were made with.
+- Settings and the actual runtime are bound into each stage's checkpoint, so answers made with other settings are never reused. After a change the stage runs again. The exceptions are `narrative_context` and `continuity_smoothing`: when enabled, they stop and ask for a fresh output directory after a change to their own or any other review setting; offline rerender checks earlier answers with the settings they were made with.
 
 ### More than one model
 
@@ -73,7 +73,7 @@ Two reasoning models do not fit on the GPU together, so using a different model 
 }
 ```
 
-All four paths are required. The server configuration must be version 2 with exactly one model, alias `chat`, `max-running` 1, the same `.basalt` file as `checkpoint_path`, and no API key. Its engine and model settings are used unchanged except that the on-disk conversation cache is off. The file itself is only read: each session runs from a private copy on the owned port. See [Basalt sessions](LIFECYCLE.md#basalt-sessions).
+All four paths are required. The server configuration must be version 2 with exactly one model, alias `chat`, `max-running` 1, the same `.basalt` file as `checkpoint_path`, and no API key. Options that dump or trace requests to files, `adapter`, `base` and `vision-exe` are refused. Its other engine and model settings are used unchanged, except that the on-disk conversation cache is always off. The file itself is only read: each session runs from a private copy on the owned port. See [Basalt sessions](LIFECYCLE.md#basalt-sessions).
 
 ## Adaptive review resources
 

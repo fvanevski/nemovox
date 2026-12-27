@@ -209,6 +209,25 @@ def test_uses_run_on_their_own_resource_and_never_two_at_once(stage):
         ["proposal"], ["comparison", "term_consistency"], ["proposal"]]
 
 
+def test_a_replacement_session_still_records_its_use(stage, monkeypatch):
+    from nvidia_transcribe import ninfer_messages_client as nm
+    manager, registry, _, checkpoint = stage
+    settled = nm.VerifiedNativeError({"error_code": "settled"})
+    settled.recovery_eligible = True
+    answer, failures = nm.NInferMessagesTextClient.complete, [settled]
+    def complete(self, **kwargs):
+        if failures:
+            raise failures.pop()
+        return {**answer(self, **kwargs), "_client_request_diagnostics": {}}
+    monkeypatch.setattr(nm.NInferMessagesTextClient, "complete", complete)
+    with lifecycle.managed_text_client(manager, registry.resolve("translation_review"), uses=registry.reasoning,
+                                       recover_verified_errors=True) as client:
+        client.bind_native_attempt_journal(checkpoint)
+        monkeypatch.setattr(client.attempt_journal, "reserve_error_recovery", lambda receipt: True)
+        for_use(client, "proposal").complete()
+    assert [s["reasoning_uses"] for s in manager.selected_stages] == [["proposal"], ["proposal"]]
+
+
 def test_an_unresolved_request_blocks_every_resource(stage):
     manager, registry, events, checkpoint = stage
     with lifecycle.managed_text_client(manager, registry.resolve("translation_review"),

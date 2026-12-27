@@ -1244,3 +1244,21 @@ def test_measured_repair_is_blocked_when_assessment_contradicts_adequate_incumbe
     assert cp.read_text().count('"blocked": "contradicts_base_incumbent_disposition"')+cp.read_text().count(
         '"blocked":"contradicts_base_incumbent_disposition"')>=1
     replay_comparisons({**contract,"utterances":selected,"translation_review":report},json.loads(cp.read_text()))
+
+
+def test_a_request_that_was_never_sent_does_not_block_the_job(tmp_path):
+    from nvidia_transcribe import corrective_realization
+    from nvidia_transcribe.ninfer_messages_client import RequestNotSent
+    from nvidia_transcribe.review_execution import ReviewProgress
+    class Refused:
+        def complete(self, **kwargs):
+            raise RequestNotSent("refused")
+    path = tmp_path / "review.json"
+    progress = ReviewProgress(path, True)
+    record = progress.admit({"config": {}}, {}, {})
+    attempts = {}
+    record["corrective_realization"] = {"u1": {"attempts": attempts}}
+    with pytest.raises(RequestNotSent):
+        corrective_realization._call(Refused(), progress, record, attempts, "generation",
+                                     [{"role": "user", "content": "x"}], {}, [], set())
+    corrective_realization.check_pending(ReviewProgress(path, True).records)

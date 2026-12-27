@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections import Counter
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import hashlib
 import json
 import math
@@ -37,9 +37,8 @@ from nvidia_transcribe.burned_caption_detection import (
 )
 from nvidia_transcribe import reasoning_uses, source_track
 from nvidia_transcribe.media import compute_file_sha256
-from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError, image_content_block
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent, VerifiedNativeError, image_content_block
 from nvidia_transcribe.recording_context import digest
-from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.semantic_processing import unique_object
 
 READER_SCHEMA = "nemovox-burned-caption-reader/v1"
@@ -626,7 +625,7 @@ def read_burned_captions(
         pack_size=pack_size,
         max_requests=max_requests,
         model_binding=model_binding,
-        controls=sheet_controls(client, pack_size).wire(),
+        controls=asdict(sheet_controls(client, pack_size)),
     )
 
     batches = [list(segments[i:i + pack_size]) for i in range(0, len(segments), pack_size)]
@@ -706,6 +705,11 @@ def read_burned_captions(
 
         try:
             response = complete_fn(**req)
+        except RequestNotSent:
+            # Nothing reached the model, so there is no attempt to remember.
+            del state["batches"][str(batch_idx)]
+            _write_atomic(ckpt, state)
+            raise
         except VerifiedNativeError as exc:
             physical_requests += 1
             failed_batches += 1
@@ -885,47 +889,6 @@ def read_burned_captions(
     }
 
 
-def run_owned_caption_reader(
-    *,
-    resource: Any,
-    media_sha256: str,
-    source_language: str,
-    detection: dict[str, Any],
-    segments: Sequence[dict[str, Any]],
-    crop_root: Path | str,
-    checkpoint_path: Path | str,
-    pack_size: int = DEFAULT_PACK_SIZE,
-    max_requests: int = DEFAULT_MAX_REQUESTS,
-    resume: bool = True,
-    fps: int = DEFAULT_FPS,
-    timeout_s: float = 90.0,
-    utterances: Sequence[dict[str, Any]] | None = None,
-    ad_intervals: Sequence[tuple[float, float]] | None = None,
-) -> dict[str, Any]:
-    """Acquire the owned Qwen4 visual resource once, read captions, and release."""
-    lifecycle = ModelLifecycle()
-    with managed_text_client(lifecycle, resource, timeout_s=timeout_s) as client:
-        if getattr(client, "execution_receipt", None) is None:
-            raise ValueError("Caption reader requires the owned Qwen4 native execution identity")
-        result = read_burned_captions(
-            client=client,
-            media_sha256=media_sha256,
-            source_language=source_language,
-            detection=detection,
-            segments=segments,
-            crop_root=crop_root,
-            checkpoint_path=checkpoint_path,
-            pack_size=pack_size,
-            max_requests=max_requests,
-            resume=resume,
-            fps=fps,
-            utterances=utterances,
-            ad_intervals=ad_intervals,
-        )
-    result["lifecycle"] = lifecycle.selected_stages
-    return result
-
-
 def burned_caption_cues(reader_result: dict[str, Any], *, pending: bool = False) -> list[dict[str, Any]]:
     """Convert readings to admitted cues or private acoustic-search candidates.
 
@@ -1063,6 +1026,8 @@ def acquire_burned_captions(
             complete_fn = getattr(client, "complete_without_recovery", None) or client.complete
             try:
                 resp = complete_fn(**req)
+            except RequestNotSent:
+                raise
             except Exception:
                 return []
             decoded = decode_sheet_readings(resp, probe_segs)

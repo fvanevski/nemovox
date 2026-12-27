@@ -3,6 +3,7 @@ from copy import deepcopy
 import json
 
 from nvidia_transcribe import connected_units, preferred_selection, reasoning_uses
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent
 from nvidia_transcribe.recording_context import digest, encode
 from nvidia_transcribe.semantic_processing import unique_object
 
@@ -201,6 +202,10 @@ def acquire(client,progress,rows,selected,batch_size,before,after,runtime):
             response=client.complete(**kwargs)
             stage.update(status="received",response=deepcopy(response),response_sha256=digest(response))
             progress.save()
+        except RequestNotSent:
+            stages.pop()  # nothing reached the model: no attempt to remember
+            progress.continuity_smoothing=record if stages else None;progress.save()
+            raise
         except BaseException:
             stage["status"]="failed";progress.save();raise
         actual=response.get("_client_request_diagnostics",{}).get("completion_attempts",[])

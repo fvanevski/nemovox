@@ -8,6 +8,7 @@ from nvidia_transcribe import basalt_messages_client as bm
 from nvidia_transcribe import owned_model_unit, specialist_runtime
 from nvidia_transcribe.basalt_runtime import BasaltSnapshot, available, private_config_text
 from nvidia_transcribe.model_resources import ModelResource
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent
 from nvidia_transcribe.ninfer_native_contract import NInferAttemptJournal
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 from nvidia_transcribe.review_evidence import rejected_visual_receipt
@@ -53,6 +54,29 @@ def test_the_private_session_is_loopback_only_and_keeps_no_dialogue(resource):
     assert private["models"] == json.loads(snapshot.config_text)["models"]
 
 
+@pytest.mark.parametrize("section", ["engine", "model"])
+@pytest.mark.parametrize("spelling", ["conversation-cache-{}", "--Conversation_Cache_{}"])
+def test_no_section_or_spelling_keeps_the_disk_cache(resource, section, spelling):
+    settings = {spelling.format("disk-mib"): 4096, spelling.format("dir"): "/shared"}
+    edit(resource, lambda d: (d["engine"].clear(),
+                              (d["engine"] if section == "engine" else d["models"][0]).update(settings)))
+    snapshot = BasaltSnapshot.observe(resource)
+    private = json.loads(private_config_text(snapshot.config_text, snapshot.checkpoint.path))
+    assert private["engine"] == {"conversation-cache-disk-mib": 0}
+    assert not [k for k in private["models"][0] if "cache" in k.lower()]
+
+
+def test_shared_engine_settings_count_unless_the_model_entry_overrides(resource):
+    def move(document):
+        model = document["models"][0]
+        document["engine"].update({"vision": model.pop("vision"), "max_context": model.pop("max-context")})
+    edit(resource, move)
+    snapshot = BasaltSnapshot.observe(resource)
+    assert snapshot.vision and snapshot.context_limit == 262144
+    edit(resource, lambda d: d["models"][0].update(vision="off"))
+    assert not BasaltSnapshot.observe(resource).vision
+
+
 def test_the_session_key_stays_out_of_the_arguments(resource, tmp_path):
     root = tmp_path / "session"
     root.mkdir()
@@ -68,6 +92,13 @@ def test_the_session_key_stays_out_of_the_arguments(resource, tmp_path):
     lambda d: d["models"].append(d["models"][0]),
     lambda d: d["models"][0].update(alias="other"),
     lambda d: d["models"][0].update({"max-running": 2}),
+    lambda d: (d["models"][0].pop("max-running"), d["engine"].update({"max-running": 4})),
+    lambda d: (d["models"][0].pop("max-running"), d["models"][0].update({"--Max_Running": 4})),
+    lambda d: d["models"][0].update({"max_running": 1}),  # the same option twice
+    lambda d: d["engine"].update({"trace-dir": "/shared"}),
+    lambda d: d["models"][0].update({"diag_dump": "/shared"}),
+    lambda d: d["models"][0].update({"vision-exe": "/other"}),
+    lambda d: d["models"][0].update({"api_key": "shared"}),
     lambda d: d["models"][0].update(model="/elsewhere.basalt"),
     lambda d: d["server"].update({"api-key": "shared"}),
     lambda d: d.update(version=1),
@@ -197,7 +228,7 @@ def test_a_length_stop_retries_once_with_the_larger_limit(server):
 
 def test_an_unsupported_effort_is_refused_before_any_request(server):
     client, journal, state = server
-    with pytest.raises(ValueError, match="does not support effort 'medium'"):
+    with pytest.raises(RequestNotSent, match="does not support effort 'medium'"):
         ask(client, reasoning_effort="medium")
     assert state["posts"] == 0
     journal.check_clear()

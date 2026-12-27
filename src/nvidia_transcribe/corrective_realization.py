@@ -10,6 +10,7 @@ import json
 import re
 
 from nvidia_transcribe import reasoning_uses
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.semantic_processing import unique_object
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
@@ -722,6 +723,10 @@ def _call(client,progress,record,attempts,name,messages,schema,executed,visited)
                           **controls)
         if response.get("transport_error"):
             raise ResourceLifecycleError("corrective_unresolved_transport")
+    except RequestNotSent:
+        del attempts[name]  # nothing reached the model: no attempt to remember
+        progress.save()
+        raise
     except ResourceLifecycleError:
         raise
     except Exception as exc:

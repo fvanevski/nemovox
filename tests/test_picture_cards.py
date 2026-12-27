@@ -1,6 +1,14 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
+import cv2
+import numpy as np
+import pytest
+
 from nvidia_transcribe import picture_cards, sign_delivery
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent
 from nvidia_transcribe.subtitles import SubtitleConfig
 
 
@@ -137,3 +145,25 @@ def test_sign_delivery_prioritizes_time_jump_and_place_when_space_is_short(monke
     placed_ids = [r["cue_id"] for r in placed]
     assert placed_ids == ["pcard-0002"]
     assert any(w["cue_id"] == "pcard-0001" and w["reason"] == "no_free_region" for w in withheld)
+
+
+@pytest.mark.parametrize("refused_call", [1, 2])
+def test_a_request_that_was_never_sent_stops_the_scan(tmp_path, monkeypatch, refused_call):
+    calls = []
+    class Client:
+        def complete(self, **kwargs):
+            calls.append(kwargs)
+            if len(calls) == refused_call:
+                raise RequestNotSent("refused")
+            hits = [{"cell": 1, "card_class": "time_jump", "text": "三年后"}]
+            return {"choices": [{"message": {"content": json.dumps({"hits": hits})}}]}
+    media = tmp_path / "ep.mkv"
+    media.write_bytes(b"x")
+    jpg = cv2.imencode(".jpg", np.zeros((90, 160, 3), np.uint8))[1].tobytes()
+    monkeypatch.setattr(picture_cards, "_has_video_stream", lambda m: True)
+    monkeypatch.setattr(picture_cards, "_sample_frames", lambda *a, **k: [(0.0, media)])
+    monkeypatch.setattr(picture_cards, "_contact_sheet", lambda batch: jpg)
+    monkeypatch.setattr(picture_cards.subprocess, "run", lambda cmd, **k: Path(cmd[-1]).write_bytes(jpg))
+    with pytest.raises(RequestNotSent):
+        picture_cards.scan_picture_cards(media, client=Client(), output_dir=tmp_path)
+    assert len(calls) == refused_call

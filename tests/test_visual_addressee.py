@@ -3,7 +3,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
+from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError
 from nvidia_transcribe.reasoning_uses import BUILT_IN, ReasoningUses
+from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 from nvidia_transcribe.visual_addressee import (
     observe_visual_addressees,
     select_addressee_candidates,
@@ -164,3 +168,17 @@ def test_observe_visual_addressees_configured_without_thinking(tmp_path: Path) -
     assert client.calls[0]["thinking_budget"] == 0
     assert client.calls[0]["max_tokens"] == 256
     assert summary["status"] == "completed"
+
+
+@pytest.mark.parametrize("error,calls", [
+    (ResourceLifecycleError("service_start_failed"), 1),       # the model cannot serve: not started per line
+    (VerifiedNativeError({"error_code": "settled"}), 2),       # one settled failure: the next line is still asked
+])
+def test_an_unavailable_model_is_not_started_again_per_line(tmp_path: Path, error, calls) -> None:
+    media = tmp_path / "ep.mkv"
+    media.write_bytes(b"fake")
+    client = _StubClient([error, error])
+    _, summary = observe_visual_addressees(
+        [_utt("u1", "客人，有急信", "Sir, an urgent message."), _utt("u2", "客人，请进", "Sir, come in.", 40., 42.)],
+        media_path=media, client=client, frame_extractor=lambda *a: [b"\xff\xd8\xff\xe0fake"])
+    assert len(client.calls) == calls and summary["status"] == "completed_with_errors"

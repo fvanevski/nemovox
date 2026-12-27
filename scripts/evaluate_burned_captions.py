@@ -540,7 +540,7 @@ def run_arm(args, case, extracted):
             if resource.fingerprint() != registry.resolve("translation_review").fingerprint():
                 raise ValueError("Vision must share the configured translation review resource")
             manager = ModelLifecycle()
-            with managed_text_client(manager, resource, timeout_s=90) as client:
+            with managed_text_client(manager, resource, timeout_s=90, uses=registry.reasoning) as client:
                 if client.execution_receipt is None:
                     raise ValueError("Study requires the owned Qwen4 native execution identity")
                 resource_receipt = client.execution_receipt

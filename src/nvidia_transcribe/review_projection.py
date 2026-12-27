@@ -154,7 +154,9 @@ def replay_comparisons(contract, checkpoint):
                         raise ValueError("Final supplementary physical budget mismatch")
             effective=effective_records.get(batch_key,record["entries"])[uid]
             ref = effective.get("comparison_request_sha256")
-            if ref and uid in by_id and by_id[uid].get("translation_review_comparison_request_sha256") == ref:
+            # A resume under other settings can keep an earlier batch with identical answers.
+            if (ref and actual is not None and actual.get("translation_review_comparison_request_sha256") == ref
+                    and actual.get("translation_review_batch_sha256") in (None, record.get("context_sha256"))):
                 bound[uid].append((batch_key, record, ref))
     if gap_bound != set(gap_receipts):
         raise ValueError("Final advisory gap evidence lacks matching checkpoint receipt")

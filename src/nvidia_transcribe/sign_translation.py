@@ -186,7 +186,7 @@ def _write(path: Path, value: Any) -> None:
 
 def _acquire(client, windows, checkpoint: Path, resume: bool) -> tuple[list[dict[str, Any]], str | None]:
     """Received stages in window order, and why any later window has none."""
-    from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError
+    from nvidia_transcribe.ninfer_messages_client import RequestNotSent, VerifiedNativeError
     controls = reasoning_uses.controls_for(client, USE)
     client = reasoning_uses.for_use(client, USE)
     binding = digest({"windows": windows, "controls": controls.wire(), "max_tokens": controls.max_tokens,
@@ -210,6 +210,10 @@ def _acquire(client, windows, checkpoint: Path, resume: bool) -> tuple[list[dict
         _write(checkpoint, state)
         try:
             response = client.complete(**kwargs)
+        except RequestNotSent:
+            stages.pop()  # nothing reached the model: no attempt to remember
+            _write(checkpoint, state)
+            raise
         except (VerifiedNativeError, ValueError) as exc:
             # A settled failure: optional review abstains. An unknown transport or
             # ownership outcome is not caught and fails the job closed.

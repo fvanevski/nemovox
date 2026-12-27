@@ -583,3 +583,15 @@ def test_splice_japanese_reading():
     hinted = ja([(1, 3, "晃さん、こっちだ")])
     out = rh.splice(first, hinted, ["晃"], "ja")
     assert out["utterances"][0]["source_text"] == "晃さん、こっちだ"
+
+
+def test_a_name_request_that_was_never_sent_is_asked_after_the_fix(tmp_path):
+    from nvidia_transcribe.ninfer_messages_client import RequestNotSent
+    rows = [utt(i, t) for i, t in enumerate(VOCATIVE)]
+    class Refused(Client):
+        def complete(self, **kw):
+            raise RequestNotSent("refused")
+    with pytest.raises(RequestNotSent):
+        rh.propose(rows, "zh", Refused([]), tmp_path / "p.json")
+    client = Client([{"id": "c0", "decision": "replace", "characters": "林汐"}])
+    assert [w["text"] for w in rh.propose(rows, "zh", client, tmp_path / "p.json")[0]] == ["林汐"]

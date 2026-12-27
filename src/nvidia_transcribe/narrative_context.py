@@ -12,6 +12,7 @@ import json
 import re
 
 from nvidia_transcribe import connected_units, reasoning_uses
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent
 from nvidia_transcribe.recording_context import digest, encode
 from nvidia_transcribe.semantic_processing import StageInference, unique_object
 
@@ -276,6 +277,9 @@ def _evaluate(view,record,*,client=None,save=None):
                 response=client.complete(**kwargs)
                 step.update(status="received",response=deepcopy(response),response_sha256=digest(response))
                 save()
+            except RequestNotSent:
+                stages.pop()  # nothing reached the model: no attempt to remember
+                raise
             except BaseException:
                 step["status"]="failed";save()
                 raise
@@ -307,7 +311,11 @@ def acquire(client,progress,view,runtime,mode,reconcile=False):
           or record.get("runtime")!=runtime or record.get("mode")!=mode
           or record.get("reconcile")!=reconcile or record.get("status") not in ("building","received")):
         raise ValueError("Stale or unresolved narrative catalog; fresh qualified run required")
-    catalog,attempts,physical=_evaluate(view,record,client=client,save=progress.save)
+    try:
+        catalog,attempts,physical=_evaluate(view,record,client=client,save=progress.save)
+    except RequestNotSent:
+        progress.narrative_catalog=record if record["stages"] else None;progress.save()
+        raise
     if record["status"]=="received":
         if record.get("catalog")!=catalog:
             raise ValueError("Narrative catalog receipt mismatch")

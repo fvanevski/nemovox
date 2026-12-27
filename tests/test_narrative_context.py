@@ -80,6 +80,23 @@ def test_pending_never_replayed(tmp_path):
         nc.acquire(client,ReviewProgress(path,True),view,{},"global")
     assert not client.calls
 
+def test_never_sent_is_asked_after_the_fix(tmp_path,monkeypatch):
+    from nvidia_transcribe.ninfer_messages_client import RequestNotSent
+    class Refused:
+        def complete(self,**kw):
+            raise RequestNotSent("refused")
+    path=tmp_path/"review.json";view=nc.source_input(rows(),"zh",MEDIA)
+    with pytest.raises(RequestNotSent):
+        nc.acquire(Refused(),ReviewProgress(path,False),view,{},"global")
+    client=CatalogClient()
+    nc.acquire(client,ReviewProgress(path,True),view,{"runtime":"corrected"},"global")
+    assert len(client.calls)==1
+    monkeypatch.setattr(sm,"plan",lambda *a:{"batches":[{}]})
+    monkeypatch.setattr(sm,"request",lambda payload,controls:{})
+    with pytest.raises(RequestNotSent):
+        sm.acquire(Refused(),ReviewProgress(path,True),[],set(),1,0,0,{})
+    assert ReviewProgress(path,True).continuity_smoothing is None
+
 def test_config_admission_and_default_off():
     default=SemanticProcessingConfig()
     off=SemanticProcessingConfig.from_mapping({"narrative_context":"off","staged_selection":False,

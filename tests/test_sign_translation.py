@@ -373,3 +373,12 @@ def test_a_failed_second_request_keeps_the_first_review_on_resume(tmp_path):
 def test_only_a_bracket_around_the_whole_answer_is_removed(tmp_path, answer, english):
     doc = finish(tmp_path, Client(lambda s: answer))
     assert {s["english"] for s in doc["signs"]} == {english}
+
+
+def test_a_request_that_was_never_sent_is_asked_after_the_fix(tmp_path):
+    from nvidia_transcribe.ninfer_messages_client import RequestNotSent
+    with pytest.raises(RequestNotSent):
+        finish(tmp_path, Client(raises=RequestNotSent("refused")))
+    client = Client()
+    finish(tmp_path, client)
+    assert len(client.calls) == 1

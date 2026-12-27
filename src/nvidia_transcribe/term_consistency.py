@@ -46,6 +46,7 @@ import re
 from nvidia_transcribe import connected_units, reasoning_uses
 from nvidia_transcribe.corrective_realization import non_diegetic
 from nvidia_transcribe.recognition_hints import SUFFIXES, han_readings
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent
 from nvidia_transcribe.recording_context import digest, encode
 from nvidia_transcribe.semantic_processing import unique_object
 from nvidia_transcribe.source_script import has_source_script
@@ -834,6 +835,11 @@ def acquire(client, progress, rows, selected, runtime):
         progress.save()
         try:
             response = client.complete(**kwargs)
+        except RequestNotSent:
+            stages.pop()  # nothing reached the model: no attempt to remember
+            progress.term_consistency = record if stages else None
+            progress.save()
+            raise
         except BaseException:
             stage["status"] = "failed"
             progress.save()

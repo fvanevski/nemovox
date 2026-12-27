@@ -7,11 +7,12 @@ source/request/control binding. No experiment runner is a runtime dependency.
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import asdict
 import json
 
 from nvidia_transcribe import connected_units, reasoning_uses
 from nvidia_transcribe.recording_context import digest
-from nvidia_transcribe.semantic_processing import unique_object
+from nvidia_transcribe.semantic_processing import StageInference, unique_object
 
 SCHEMA = "nemovox-source-interpretation/v1"
 _MAX_TEXT = 2000
@@ -199,6 +200,9 @@ def _execute(client, progress, state, view, stage, controls, hypotheses, execute
     schema = stage_schema(view["owned_keys"], stage)
     stages = state.setdefault("interpretation_stages", {})
     fresh = stage not in stages
+    if progress is None and not fresh and stages[stage].get("controls") is not None:
+        # Offline checks use the settings the answer was made with.
+        controls = StageInference(**stages[stage]["controls"])
 
     def attempt(slot, label, wire_messages, *, recovery=False):
         kwargs = {"max_tokens": controls.max_tokens, "temperature": 0.0,
@@ -220,7 +224,7 @@ def _execute(client, progress, state, view, stage, controls, hypotheses, execute
         # downstream proposals; an unknown/pending transport is not retried.
         _require(state.get("entries") is None and not state.get("proposal_request_sha256"),
                  "Missing retained interpretation stage for existing proposal")
-        slot.update(binding=binding, status="pending")
+        slot.update(binding=binding, status="pending", controls=asdict(controls))
         progress.save()
         try:
             response = reasoning_uses.for_use(client, stage).complete(messages=wire_messages, **kwargs)

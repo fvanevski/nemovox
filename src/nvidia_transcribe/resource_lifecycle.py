@@ -339,7 +339,7 @@ class _DeferredTextClient:
             response["_client_request_diagnostics"]["verified_error_recovery"] = exc.receipt
             return response
 
-    def _complete_once(self, *, recovery_receipt=None, **kwargs):
+    def _complete_once(self, *, recovery_receipt=None, use=None, **kwargs):
         if self.qwen_snapshot is not None:
             if self.attempt_journal is None:
                 raise ResourceLifecycleError("ninfer_job_journal_required")
@@ -374,6 +374,8 @@ class _DeferredTextClient:
                 **({"recovery_receipt": recovery_receipt} if recovery_receipt is not None else {}),
             )
         if self._guard is not None:self._guard()
+        if use is not None:
+            self._session_uses.add(use)
         response=self._client.complete(**kwargs)
         if self._guard is not None:self._guard()
         return response
@@ -422,12 +424,10 @@ class _UseClient:
         return getattr(self._target, key)
 
     def complete(self, **kwargs):
-        self._target._session_uses.add(self._name)
-        return self._target.complete(**kwargs)
+        return self._target.complete(use=self._name, **kwargs)
 
     def complete_without_recovery(self, **kwargs):
-        self._target._session_uses.add(self._name)
-        return self._target.complete_without_recovery(**kwargs)
+        return self._target.complete_without_recovery(use=self._name, **kwargs)
 
 
 @contextmanager

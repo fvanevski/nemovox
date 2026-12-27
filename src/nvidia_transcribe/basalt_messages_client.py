@@ -13,7 +13,7 @@ import re
 import time
 import uuid
 
-from nvidia_transcribe.ninfer_messages_client import (NInferMessagesTextClient, normalize, private_write,
+from nvidia_transcribe.ninfer_messages_client import (NInferMessagesTextClient, RequestNotSent, normalize, private_write,
                                                      read_response, wire_bytes)
 from nvidia_transcribe.ninfer_native_contract import identity, integer, require, sha
 from nvidia_transcribe.semantic_processing import unique_object
@@ -103,7 +103,8 @@ class BasaltMessagesTextClient(NInferMessagesTextClient):
         supported = getattr(self.owner_guard, "supported_efforts", None)
         if kwargs.get("thinking_budget") and supported and effort not in supported:
             # Refused before dispatch; another effort is never substituted.
-            raise ValueError(f"The selected Basalt model does not support effort {effort!r}")
+            raise RequestNotSent("reasoning_effort_unsupported",
+                                 f"The selected Basalt model does not support effort {effort!r}")
         return super().complete(reasoning_effort=reasoning_effort, **kwargs)
 
     def _attempt(self, http, body):

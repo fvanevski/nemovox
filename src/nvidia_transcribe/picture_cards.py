@@ -25,7 +25,7 @@ import cv2
 import numpy as np
 
 from nvidia_transcribe import reasoning_uses
-from nvidia_transcribe.ninfer_messages_client import image_content_block
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent, image_content_block
 
 SCHEMA = "nemovox-picture-cards/v1"
 RECORD_NAME = "picture-cards.json"
@@ -425,6 +425,8 @@ def scan_picture_cards(
                 )
                 hits = json.loads(resp["choices"][0]["message"]["content"]).get("hits") or []
                 state["sheets"][s_key] = {"status": "received", "hits": hits}
+            except RequestNotSent:
+                raise
             except Exception as exc:
                 state["sheets"][s_key] = {"status": "failed", "error": type(exc).__name__}
                 hits = []
@@ -493,6 +495,8 @@ def scan_picture_cards(
             card = {"start": s, "end": e, "frames": times, **parsed}
             state["verifications"][v_key] = {"status": "received", "card": card}
             verified_cards.append(card)
+        except RequestNotSent:
+            raise
         except Exception as exc:
             state["verifications"][v_key] = {"status": "failed", "error": type(exc).__name__}
         _atomic_write(ckpt, state)

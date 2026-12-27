@@ -254,6 +254,10 @@ def normalize(answer):
     return "".join(text),"".join(thought)
 
 
+class RequestNotSent(ResourceLifecycleError):
+    """Refused before dispatch, with nothing journaled: there is no attempt to remember."""
+
+
 class VerifiedNativeError(ResourceLifecycleError):
     """A positively settled execution failure; never an assistant response."""
 

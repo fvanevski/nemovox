@@ -48,6 +48,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from nvidia_transcribe import reasoning_uses, series_glossary, source_track
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent
 from nvidia_transcribe.recording_context import digest
 
 SCHEMA = "nemovox-recognition-hints/v1"
@@ -671,6 +672,9 @@ def propose(utterances, language: str, client, checkpoint: Path) -> tuple[list, 
             response = client.complete(messages=request["messages"],
                                        response_format={"type": "json_schema", "schema": request["schema"]},
                                        **controls)
+        except RequestNotSent:
+            checkpoint.unlink()  # nothing reached the model: no attempt to remember
+            raise
         except Exception as exc:
             _write(checkpoint, {**state, "status": "failed", "error": type(exc).__name__})
             raise
@@ -722,6 +726,8 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
         from nvidia_transcribe.burned_caption_reader import ORIGIN as BURNED_ORIGIN, burned_caption_cues
         try:
             burned = burned_caption_provider(first_pass)
+        except RequestNotSent:
+            raise  # a setting the model does not have, not a failed tier
         except Exception as exc:  # optional tier: detection or reader failure falls back cleanly
             burned = None
             result["tiers"]["burned_captions"] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"[:300]}
@@ -759,6 +765,8 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
     if proposer is not None:
         try:
             found, info = proposer(rows)
+        except RequestNotSent:
+            raise
         except Exception as exc:  # optional tier: acquisition, transport or response failure
             found, info = [], {"status": "failed", "error": f"{type(exc).__name__}: {exc}"[:300]}
         result["tiers"]["reasoning_proposal"] = info

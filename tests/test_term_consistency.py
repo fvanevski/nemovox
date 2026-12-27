@@ -891,3 +891,17 @@ def test_an_invalid_revision_before_a_valid_one_replays_as_recorded():
     rows = track([("城主来了", "The City Lord is here.", {}), ("城主走了", "The castle lord left.", {})])
     [record] = replayed(rows, group([("u101", " "), ("u101", "The City Lord left.")]))
     assert record["admitted"] == ["u101"] and [x["reason"] for x in record["rejected"]] == ["invalid_text"]
+
+
+def test_a_request_that_was_never_sent_is_asked_after_the_fix():
+    from nvidia_transcribe.ninfer_messages_client import RequestNotSent
+    class Refused(Client):
+        def complete(self, **kwargs):
+            raise RequestNotSent("refused")
+    progress, rows = Progress(), track(TERMS)
+    selected = {r["id"] for r in rows}
+    with pytest.raises(RequestNotSent):
+        tc.acquire(Refused(None), progress, rows, selected, {"run": 1})
+    client = Client(reply([]))
+    tc.acquire(client, progress, rows, selected, {"run": "corrected settings"})
+    assert client.calls == 1
