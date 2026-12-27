@@ -518,7 +518,7 @@ def generate_subtitles(
         project_burned_caption_observations,
         verify_media_source,
     )
-    from nvidia_transcribe.caption_context import merge_frame_observations
+    from nvidia_transcribe.caption_context import merge_frame_observations, static_context
     observations_path = out_dir / "presentation.observations.json"
     presentation_observations = None
     presentation_loaded = False
@@ -568,6 +568,11 @@ def generate_subtitles(
                 _atomic_write(observations_path,json.dumps(presentation_observations,ensure_ascii=False,indent=2))
                 bind_presentation("projection",prior_ref)
         return presentation_observations
+
+    def review_presentation(contract_doc, *, acquire):
+        # A finished review adds the captions it read to the shared document.
+        # They are its output: a rerun must see the input the first run saw.
+        return static_context(load_presentation(contract_doc, acquire=acquire))
 
     refined_path = out_dir / "refined.contract.json"
     quality_resume="not_requested"
@@ -871,11 +876,11 @@ def generate_subtitles(
                 # The preview must not latch an empty presentation document
                 # ahead of a consumer that would ordinarily acquire it.
                 pressure_budgets=preview(refined_contract,translated_utts,cfg.subtitles,
-                    load_presentation(contract,
+                    review_presentation(contract,
                         acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence))
             elif auto_semantics and adaptive.pressure_allowed(
                     cfg.translation_review,cfg.subtitles,cfg.formats):
-                loaded_presentation=load_presentation(contract,
+                loaded_presentation=review_presentation(contract,
                         acquire=cfg.subtitles.ass_layout=="auto" or use_review_evidence)
                 pressure_budgets=adaptive.pressure_budgets(refined_contract,translated_utts,cfg.subtitles,
                     loaded_presentation) or None
@@ -896,7 +901,7 @@ def generate_subtitles(
                         visual_resource=lifecycle_resources.get("visual_inspection", review_resource),
                         acoustic_resource=asr_resource, review_client=stage_client,
                         max_frames=cfg.visual_max_frames,
-                        presentation_observations=load_presentation(contract,acquire=True),
+                        presentation_observations=review_presentation(contract,acquire=True),
                         source_track=_effective_track_alignment(contract, recognition_receipt, out_dir))
                 from nvidia_transcribe.review_execution import ReviewProgress
                 review_observer = (provenance.observe_checkpoint(out_dir / "translation-review.checkpoint.json",
@@ -944,8 +949,10 @@ def generate_subtitles(
                 review_summary["adaptive_semantics"] = {"policy":adaptive.POLICY,
                     "mode":"off" if cfg.adaptive_semantics=="off" else "inapplicable_or_advanced_override",
                     "batches":{}}
-            if presentation_observations is not None and evidence_provider is not None:
-                merged=merge_frame_observations(presentation_observations,
+            if presentation_observations is not None and cfg.translation_review.profile != "off":
+                # Also without evidence: drop what an earlier review read, so the
+                # renderer gets the document this review was measured against.
+                merged=merge_frame_observations(static_context(presentation_observations),
                     review_summary.get("supplementary_evidence",[]),contract.get("source") or {})
                 admit_observations(merged,contract.get("source") or {})
                 if merged!=presentation_observations:
