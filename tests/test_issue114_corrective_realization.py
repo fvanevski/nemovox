@@ -46,7 +46,7 @@ class CorrectiveModel(Model):
         self.bound=path
     def complete_without_recovery(self,**kwargs):
         assert self.bound is not None and "retry_max_tokens" not in kwargs
-        assert kwargs["max_tokens"] in (3072,4096)
+        assert (kwargs["thinking_budget"],kwargs["max_tokens"])==(8192,12288)
         p=json.loads(kwargs["messages"][-1]["content"])
         self.calls.append(p)
         if "allocation_keys" in p:

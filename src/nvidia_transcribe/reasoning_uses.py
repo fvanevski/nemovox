@@ -60,9 +60,9 @@ USES: Mapping[str, ReasoningUse] = {
     "proposal": ReasoningUse("high", 16384, 24576),
     "evidence_proposal": ReasoningUse("high", 16384, 24576),
     "comparison": ReasoningUse("high", 16384, 24576),
-    "corrective_generation": ReasoningUse("high", 1024, 3072),
-    "corrective_assessment": ReasoningUse("xhigh", 1024, 4096),
-    "term_consistency": ReasoningUse("high", 4096, 16384),
+    "corrective_generation": ReasoningUse("high", 8192, 12288),
+    "corrective_assessment": ReasoningUse("xhigh", 8192, 12288),
+    "term_consistency": ReasoningUse("high", 16384, 24576),
     "sign_translation": ReasoningUse("high", 2048, 8192),
     # Optional semantic stages
     "narrative_context": ReasoningUse("xhigh", 2048, 16384),

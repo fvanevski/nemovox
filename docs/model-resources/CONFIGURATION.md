@@ -41,9 +41,9 @@ Every call to a reasoning model is a named use. The optional top-level `reasonin
 | `proposal` | reviews a batch of translated lines | high | 16384 | 24576 |
 | `evidence_proposal` | revises lines after new evidence | high | 16384 | 24576 |
 | `comparison` | judges each revision against the original | high | 16384 | 24576 |
-| `corrective_generation` | rewrites a line both versions got wrong | high | 1024 | 3072 |
-| `corrective_assessment` | judges that rewrite | xhigh | 1024 | 4096 |
-| `term_consistency` | one English rendering per recurring term | high | 4096 | 16384 |
+| `corrective_generation` | rewrites a line both versions got wrong | high | 8192 | 12288 |
+| `corrective_assessment` | judges that rewrite | xhigh | 8192 | 12288 |
+| `term_consistency` | one English rendering per recurring term | high | 16384 | 24576 |
 | `sign_translation` | reviews on-screen sign translations | high | 2048 | 8192 |
 | `narrative_context`, `continuity_smoothing`, `interpretation`, `adjudication` | optional semantic stages | xhigh, xhigh, low, low | 2048, 1024, 2048, 1024 | 16384, 8192, 8192, 8192 |
 
