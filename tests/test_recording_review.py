@@ -3124,25 +3124,35 @@ def test_fixed_layout_pressure_preserves_ordinary_presentation_acquisition(
     assert final["utterances"][0]["translated_text"]==primary
 
 
-def test_rerun_of_a_finished_review_makes_no_model_call(tmp_path,monkeypatch):
-    """The ordinary route: a caption read during review must not change the review's own identity."""
+@pytest.mark.parametrize("change",["none","superseded_fact","evidence_off","no_evidence_requests",
+                                    "review_off","re_render"])
+def test_rerun_of_a_finished_review_measures_and_delivers_one_presentation(tmp_path,monkeypatch,change):
+    """A caption read during review must not change the review's own identity, and
+    a retained measured choice must reach the renderer in the context it was measured in."""
     from nvidia_transcribe import subtitle_pipeline as pipeline, presentation, allocation_physics
     from nvidia_transcribe.caption_context import CAPTION_QUESTION
     from nvidia_transcribe.moss_recording import build_native_recording
     from nvidia_transcribe.subtitles import SubtitleConfig
+    from nvidia_transcribe.review_execution import comparison_ownership
     from specialist_fakes import install_mt, pipeline_bindings
+    from dataclasses import replace
 
     vision=FixtureVision({"observations":[],"visible_text":[],"caption_absent_frame_ids":["frame-2"]})
     seed=visual_fixture(tmp_path,monkeypatch,[],vision)
     media=seed.path
     source={"path":str(media),"content_sha256":seed.media_sha,"fingerprint_sha256":"a"*64,"duration_s":30.0}
     recording=build_native_recording(source,"zh",{"model":"local"},
-        {"text":"[1][S01]必须在桥关闭之前离开。[3.1]","generated_tokens":120,
+        {"text":"[1][S01]必须在桥关闭之前离开。[3.1][15][S02]我们明天早上再去看望他。[17]","generated_tokens":120,
          "max_new_tokens":4096,"prompt_len":200,"max_input_tokens":131072},30.0,"audio")
     raw=tmp_path/"recording.json"
     raw.write_text(json.dumps(recording),encoding="utf-8")
-    uid=recording["utterances"][0]["id"]
-    install_mt(monkeypatch,{uid:"Leave before the bridge closes."})
+    # One line keeps a measured choice; the captions are read for the other.
+    uid,other=[u["id"] for u in recording["utterances"]]
+    short="Leave before the bridge closes."
+    visit="We will visit him tomorrow morning."
+    install_mt(monkeypatch,{uid:"It is absolutely and unquestionably necessary for all of us to leave "
+                                "from here before the bridge finally closes.",
+                            other:visit})
     doc={"schema":presentation.SCHEMA,"media_fingerprint_sha256":source["fingerprint_sha256"],
          "media_content_sha256":source["content_sha256"],"duration_s":30.0,"video_stream_index":0,
          "frame_size":[1920,1080],"active_picture":None,"samples":[],"caption_observations":[],
@@ -3158,29 +3168,67 @@ def test_rerun_of_a_finished_review_makes_no_model_call(tmp_path,monkeypatch):
         contexts.append(original(*args))
         return contexts[-1]
     monkeypatch.setattr(allocation_physics,"physical_context_for",measured)
+    def plain(t,p):
+        return {"corrected_text":short if t["utterance_id"]==uid else visit}
     def propose(t,p):
-        if "supplementary_observations" in p:
-            return {"corrected_text":"Leave before the bridge closes."}
-        return {"corrected_text":"Leave before the bridge closes.","evidence_request":{
-            "kind":"visual","reference_id":uid,"question":CAPTION_QUESTION,"focus":"caption",
+        if t["utterance_id"]==uid or "supplementary_observations" in p:
+            return plain(t,p)
+        return {**plain(t,p),"evidence_request":{
+            "kind":"visual","reference_id":other,"question":CAPTION_QUESTION,"focus":"caption",
             "reason":"Confirm uncertain wording."}}
+    def compare(payload,kw):
+        aliases,_,_=comparison_ownership(payload,kw["response_format"]["schema"])
+        supported={k:{"status":"supported","basis":"Authored assessment fixture."} for k in ("original","proposal")}
+        finding={"criterion":"material relation","dimension":"meaning","original":"supported","proposal":"supported",
+                 "materiality":"consequential","source_basis":"Leaving before closure is required."}
+        return reply({"decisions":{k:{"findings":[finding],("owned_meaning" if "candidate_admission_policy" in payload
+            else "allocation_adequacy"):supported,"reason":"Both preserve the required relation."} for k in aliases}})
     cfg=pipeline.SubtitlePipelineConfig(source_quality="off",signs="off",translation_review=config(),
         subtitles=SubtitleConfig(ass_layout="standard",schedule_aware_dwell=True,min_display_s=.6,max_display_s=2.1))
     outdir=tmp_path/"job"
-    def generate(client):
+    path=outdir/"presentation.observations.json"
+    def generate(client,cfg):
         pipeline.generate_subtitles(media,recording_contract_path=raw,output_dir=outdir,
             **pipeline_bindings(monkeypatch,client,cfg))
-        return {name:(outdir/name).read_bytes() for name in
-                ("presentation.observations.json","translation-review.checkpoint.json")}
-    first=Model(propose)
-    saved=generate(first)
-    assert first.calls and len(vision.calls)==1
-    assert json.loads(saved["presentation.observations.json"])["caption_frame_observations"]
-    assert generate(Model(lambda *_:pytest.fail("finished review ran again")))==saved
+        report=json.loads((outdir/"translated.contract.json").read_text())["translation_review"]
+        check=json.loads((outdir/"subtitles.metadata.json").read_text()).get("physical_reconciliation_check") or {}
+        return report,check.get("status")
+    first=Model(propose,compare)
+    report,delivery=generate(first,cfg)
+    assert first.calls
     assert len(vision.calls)==1
-    assert contexts[0] is not None and contexts[0].identity==contexts[1].identity
-    report=json.loads((outdir/"translated.contract.json").read_text())["translation_review"]
-    assert report["status"]=="completed" and report["api_calls"]==0
+    assert delivery=="verified"
+    assert [s["disposition"] for s in report["physical_reconciliation"]["steps"]]==["retained"]
+    saved={p:p.read_bytes() for p in (path,outdir/"translation-review.checkpoint.json")}
+    assert json.loads(saved[path])["caption_frame_observations"]
+    subtitles={p:p.read_bytes() for p in outdir.iterdir() if p.suffix in (".srt",".ass")}
+    assert len(subtitles)==2
+
+    if change in ("evidence_off","no_evidence_requests"):
+        # A new review without evidence owns none of the captions an earlier one read.
+        again=(replace(cfg,review_evidence="off") if change=="evidence_off" else
+               replace(cfg,translation_review=replace(cfg.translation_review,max_evidence_requests_per_batch=0)))
+        report,delivery=generate(Model(plain,compare),again)
+        assert [s["disposition"] for s in report["physical_reconciliation"]["steps"]]==["retained"]
+        assert delivery=="verified" and json.loads(path.read_bytes())==doc
+    elif change=="review_off":
+        generate(Model(lambda *_:pytest.fail("review is off")),
+                 replace(cfg,translation_review=replace(cfg.translation_review,profile="off")))
+        assert path.read_bytes()==saved[path]
+    else:
+        if change=="superseded_fact":
+            old=json.loads(saved[path])
+            old["caption_frame_observations"].append({**old["caption_frame_observations"][0],
+                "time_s":20.0,"evidence_sha256":"c"*64})
+            path.write_text(json.dumps(old))
+        report,delivery=generate(Model(lambda *_:pytest.fail("finished review ran again")),
+                                 replace(cfg,re_render_only=change=="re_render"))
+        assert {p:p.read_bytes() for p in saved}==saved
+        assert {p:p.read_bytes() for p in subtitles}==subtitles
+        if change!="re_render":
+            assert delivery=="verified" and report["status"]=="completed" and report["api_calls"]==0
+            assert contexts[0] is not None and contexts[0].identity==contexts[1].identity
+    assert len(vision.calls)==1
 
 
 def test_scoped_ordinary_pressure_comparison_and_resume(tmp_path):

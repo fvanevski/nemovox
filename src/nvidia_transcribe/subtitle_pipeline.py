@@ -949,7 +949,9 @@ def generate_subtitles(
                 review_summary["adaptive_semantics"] = {"policy":adaptive.POLICY,
                     "mode":"off" if cfg.adaptive_semantics=="off" else "inapplicable_or_advanced_override",
                     "batches":{}}
-            if presentation_observations is not None and evidence_provider is not None:
+            if presentation_observations is not None and cfg.translation_review.profile != "off":
+                # Also without evidence: drop what an earlier review read, so the
+                # renderer gets the document this review was measured against.
                 merged=merge_frame_observations(static_context(presentation_observations),
                     review_summary.get("supplementary_evidence",[]),contract.get("source") or {})
                 admit_observations(merged,contract.get("source") or {})
