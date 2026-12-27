@@ -4,7 +4,7 @@ import json
 
 from nvidia_transcribe import connected_units, narrative_context, continuity_smoothing, term_consistency, preferred_selection, practical_context, review_literal_context, corrective_realization
 from nvidia_transcribe.recording_context import digest
-from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, keyed_decisions, preferred_schema, explicit_findings_schema, validate_physical_binding
+from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA, comparison_ownership, evidence_decision_groups, keyed_decisions, preferred_schema, explicit_findings_schema, validate_physical_binding
 
 
 def replay_comparisons(contract, checkpoint):
@@ -25,7 +25,8 @@ def replay_comparisons(contract, checkpoint):
     if report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v7","mt_postedit_native_material_narrative_review_v8",
                         "mt_postedit_native_material_narrative_review_v9",
                         "mt_postedit_native_material_narrative_review_v10",
-                        "mt_postedit_native_material_narrative_review_v11"):
+                        "mt_postedit_native_material_narrative_review_v11",
+                        "mt_postedit_native_material_narrative_review_v12"):
         from nvidia_transcribe.physical_authority import validate_final_record, WITHDRAWN
         physical_rows=[r for r in rows if (r.get("translation_comparative_review") or {}).get("selection_authority")=="measured_physical"
                        and r.get("translation_review_status") in ("corrected",WITHDRAWN)]
@@ -144,6 +145,10 @@ def replay_comparisons(contract, checkpoint):
                     raise ValueError("Final physical budget projection mismatch")
                 if item.get("supplement_request_sha256"):
                     supplemental=json.loads(record["requests"][item["supplement_request_sha256"]]["messages"][-1]["content"])
+                    decided=next((g for g in evidence_decision_groups(supplemental) if uid in g),None)
+                    if decided is None or any((record["entries"].get(mid) or {}).get("supplement_request_sha256")
+                                              !=item["supplement_request_sha256"] for mid in decided):
+                        raise ValueError("Final supplementary allocation ownership mismatch")
                     expected={r["utterance_id"]:budgets[r["utterance_id"]] for r in supplemental["target_utterances"] if r["utterance_id"] in budgets}
                     if supplemental.get("physical_display_budget")!=(expected or None):
                         raise ValueError("Final supplementary physical budget mismatch")
@@ -193,7 +198,8 @@ def replay_comparisons(contract, checkpoint):
                         "mt_postedit_native_material_narrative_review_v8",
                         "mt_postedit_native_material_narrative_review_v9",
                         "mt_postedit_native_material_narrative_review_v10",
-                        "mt_postedit_native_material_narrative_review_v11")
+                        "mt_postedit_native_material_narrative_review_v11",
+                        "mt_postedit_native_material_narrative_review_v12")
                     and not semantic.get("staged_selection",False)
                     and not explicit_findings_schema(request["schema"]))):
             raise ValueError("Final comparison policy mismatch")
@@ -202,7 +208,8 @@ def replay_comparisons(contract, checkpoint):
             require_typed=report.get("native_semantic_policy") in ("mt_postedit_native_material_narrative_review_v7","mt_postedit_native_material_narrative_review_v8",
                         "mt_postedit_native_material_narrative_review_v9",
                         "mt_postedit_native_material_narrative_review_v10",
-                        "mt_postedit_native_material_narrative_review_v11"))
+                        "mt_postedit_native_material_narrative_review_v11",
+                        "mt_postedit_native_material_narrative_review_v12"))
         expected_pressure=sorted(set(budgets).intersection(mid for members in members_by_owner.values() for mid in members))
         if payload.get("pressure_equivalence_targets") != (expected_pressure or None if trial else None):
             raise ValueError("Comparison pressure qualification binding mismatch")

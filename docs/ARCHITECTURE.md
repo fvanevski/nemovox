@@ -139,7 +139,7 @@ Ordinary selected reviewer: balanced, natural, bilingual context, 160000 UTF-8 b
 5. The historical #70 comparator required a supported improvement without a changed deficient/uncertain criterion, with the earlier lexical guards. Accepted #73/#97 instead distinguish consequential from minor findings, with typed complete-allocation adequacy and application-owned measured physical authority; lexical polarity and unresolved-primary lexical-change heuristics are diagnostic after native semantic adjudication. Consequential contradictions, explicit vetoes, actual evidence limitations and atomic-allocation guards remain protected. With preferred selection, only positively admitted alternatives are eligible; a final guard may preserve unassessed or vetoed primary only with an explicit unresolved disposition.
 6. Preserve selected allocation and actual decision lineage; required failures block success, admitted deferred outcomes retain complete primary and explicit limitation.
 
-Historical native prompts: #70 `mt_postedit_native_chronological_review_v2`, #73 `mt_postedit_native_material_narrative_review_v3`, deployed #97 `mt_postedit_native_material_narrative_review_v7`; #114 accepted `mt_postedit_native_material_narrative_review_v8` (`native-visible-literal-context/v3`, `bounded-corrective-realization/v6`). Current validation policy: `mt_postedit_native_material_narrative_review_v11` (#137 G4 per-row withdrawal of tagged proposals; `bounded-corrective-realization/v8`). Progress schema `native-review-progress/v6`, media evidence policy `adaptive-media-observations/v6` (#119 dual-target caption geometry; guarded-auto packed caption reads). Exact context, source, controls, runtime and request/response identity bind checkpoints. No migration by editing receipt hashes.
+Historical native prompts: #70 `mt_postedit_native_chronological_review_v2`, #73 `mt_postedit_native_material_narrative_review_v3`, deployed #97 `mt_postedit_native_material_narrative_review_v7`; #114 accepted `mt_postedit_native_material_narrative_review_v8` (`native-visible-literal-context/v3`, `bounded-corrective-realization/v6`). Current validation policy: `mt_postedit_native_material_narrative_review_v12` (#189 one keyed evidence request per review batch; #186 per-term withdrawal of defective `discourse_terms`; `bounded-corrective-realization/v8`). Progress schema `native-review-progress/v7`, media evidence policy `adaptive-media-observations/v6` (#119 dual-target caption geometry; guarded-auto packed caption reads). Exact context, source, controls, runtime and request/response identity bind checkpoints. No migration by editing receipt hashes.
 
 ### 6.1 Evidence channels and limits
 
@@ -192,8 +192,8 @@ Null uses existing default. Non-null context/batch settings override base review
 
 | Inference stage | Effort | Thinking | Completion cap | Recovery |
 |---|---|---:|---:|---|
-| Ordinary proposal | xhigh | 2048 | 8192 | known length, 16384 bounded retry; defined keyed recovery separate |
-| Ordinary comparison | xhigh | 1024 | 8192 | bounded keyed/decision batch recovery, no blanket 16384 retry |
+| Ordinary proposal and batched evidence proposal | high | 16384 | 24576 | known length, 32768 bounded retry; defined keyed recovery separate |
+| Ordinary comparison | high | 16384 | 24576 | bounded keyed/decision batch recovery, no blanket length retry |
 | Enabled interpretation | low | 2048 | 8192 | defined owned-source quotation recovery |
 | Enabled adjudication | low | 1024 | 8192 | defined owned-source quotation recovery |
 | Visual evidence | xhigh | 1024 | 3072 | actual stage budget and focus |
@@ -466,7 +466,7 @@ These raw dataclass defaults are for implementation planning, not additional pub
 | Class | Fields / raw defaults |
 |---|---|
 | SubtitlePipelineConfig | Source/target/audio, translation/review/subtitles, formats/stem/sidecar/overwrite, resume and per-stage resume, re_render_only, validation_overlay_path, source_quality, review_evidence, visual_max_frames, visual_thinking_budget, signs |
-| TranslationReviewConfig | profile=off, natural, en, context 5/4, batch 12, native binding identity, timeout 180, cap 4096, schema true, temperature 0, xhigh, ninfer_messages, thinking_budget=2048, bilingual/160000, evidence budget 3, semantic_processing. Managed selected route admits minimum cap 8192 and timeout 600. |
+| TranslationReviewConfig | profile=off, natural, en, context 5/4, batch 12, native binding identity, timeout 180, cap 24576, schema true, temperature 0, high, ninfer_messages, thinking_budget=16384 (comparison uses the same controls unless set explicitly), bilingual/160000, evidence budget 3, semantic_processing. Managed selected route admits minimum cap 24576 and timeout 600. |
 | TranslationConfig | specialist/natural/en; deterministic none bypass; connected_hypotheses=false, resource fingerprint. Ordinary selected pipeline admits conditional joint hypotheses. |
 | GlossaryConfig | characters, terms, notes, translation_examples |
 | SubtitleConfig | Section 8.2 |

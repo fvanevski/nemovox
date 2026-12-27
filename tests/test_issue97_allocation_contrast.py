@@ -112,7 +112,7 @@ def test_real_native_wire_and_resume(tmp_path):
     assert "nominal_pressure_opportunities" in model.users[1]
     assert "not emitted CPS" in model.users[1]["nominal_pressure_opportunities"]["note"]
     assert [o["key"] for o in model.users[1]["nominal_pressure_opportunities"]["opportunities"]] == ["d01"]
-    assert report["native_semantic_policy"] == "mt_postedit_native_material_narrative_review_v11"
+    assert report["native_semantic_policy"] == "mt_postedit_native_material_narrative_review_v12"
     for name in ("source_text", "source_start", "source_end", "speaker_id", "machine_translated_text"):
         assert selected[0][name] == rows[0][name]
     before = checkpoint.read_bytes()

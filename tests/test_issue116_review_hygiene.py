@@ -147,7 +147,7 @@ def test_new_native_policy_still_requires_measured_reconciliation():
     contract = {"utterances": [row], "translation_review": {
         "native_semantic_policy": tr._NATIVE_PROMPT_VERSION}}
     with pytest.raises(ValueError, match="Missing or unexpected final physical reconciliation"):
-        replay_comparisons(contract, {"schema": "native-review-progress/v6", "records": {}})
+        replay_comparisons(contract, {"schema": "native-review-progress/v7", "records": {}})
 
 
 NOTES = ["[non-dialogue: fan-subbers' resource-group watermark]", "[number string, likely watermark]",

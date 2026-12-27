@@ -61,14 +61,20 @@ class Model:
         p = json.loads(messages[-1]["content"])
         self.calls.append(p)
         if "target_utterances" in p:
-            schema=kwargs["response_format"]["schema"]["properties"]["reviews"]["items"]
+            supplemented="supplementary_observations" in p
+            reviews=kwargs["response_format"]["schema"]["properties"]["reviews"]
+            schema=next(iter(reviews["properties"].values())) if supplemented else reviews["items"]
             assert "discourse_terms" in schema["required"]
             assert "interpretation" in schema["properties"]["discourse_terms"]["items"]["required"]
-            supplemented="supplementary_observations" in p
             assert ("caption_evidence_ids" if supplemented else "evidence_request") in schema["required"]
+            if supplemented:
+                assert list(p["response_keys"].values())==[t["utterance_id"] for t in p["target_utterances"]]
+                return reply({"reviews":{key:{"reason":"source evidence","discourse_terms":[],
+                    "caption_evidence_ids":[],**self.propose(t,p)}
+                    for key,t in zip(p["response_keys"],p["target_utterances"],strict=True)}})
             return reply({"reviews":[{"utterance_id":t["utterance_id"], "reason":"source evidence",
-                "discourse_terms":[], **({"caption_evidence_ids":[]} if supplemented else {
-                    "evidence_request":{"kind":"none","reference_id":"","question":"","reason":"text sufficient","focus":"none"}}),
+                "discourse_terms":[],
+                "evidence_request":{"kind":"none","reference_id":"","question":"","reason":"text sufficient","focus":"none"},
                 **self.propose(t,p)} for t in p["target_utterances"]]})
         if self.compare:
             return self.compare(p,kwargs)
@@ -638,7 +644,7 @@ class NominationModel(Model):
     """Exercise the real direct and keyed proposal parsers, not a validator mock."""
     def complete(self, *, messages, **kwargs):
         payload=json.loads(messages[-1]["content"])
-        if "response_keys" not in payload:
+        if "response_keys" not in payload or "supplementary_observations" in payload:
             return super().complete(messages=messages, **kwargs)
         self.calls.append(payload)
         schema=kwargs["response_format"]["schema"]["properties"]["reviews"]
@@ -1484,15 +1490,17 @@ def test_connected_caption_citation_recovery_uses_exact_owned_choices(
                 assert p["caption_literal_alternatives"][a]==[]
                 assert [v["caption_id"] for v in p["caption_literal_alternatives"][b]]==[cap]
             return {"corrected_text":"Take" if uid==a else "the cup.",
-                    "caption_evidence_ids":[cap] if uid==b or persistent or "response_keys" not in p else []}
+                    "caption_evidence_ids":[cap] if uid==b or persistent or not first.recovering else []}
         if uid==b:
             return {"corrected_text":"that thing.","evidence_request":{**evidence_request(b),"focus":"text"}}
         return {"corrected_text":"Take" if uid==a else "All right."}
 
     class CaptionModel(Model):
+        recovering=False
         def complete(self,*,messages,**kw):
             payload=json.loads(messages[-1]["content"])
-            if "response_keys" not in payload:
+            self.recovering="The previous response" in messages[0]["content"]
+            if not self.recovering:
                 if failure=="native_exhaustion" and "target_utterances" in payload and "supplementary_observations" in payload:
                     self.calls.append(payload)
                     response=exhausted()
@@ -1508,9 +1516,9 @@ def test_connected_caption_citation_recovery_uses_exact_owned_choices(
             guidance=messages[0]["content"]
             if failure=="native_exhaustion":
                 assert "exhausted its output budget" in guidance
-                assert "invalid caption citations or structured discourse records" not in guidance
+                assert "contained invalid caption citations" not in guidance
             else:
-                assert "invalid caption citations or structured discourse records" in guidance
+                assert "contained invalid caption citations" in guidance
             schema=kw["response_format"]["schema"]["properties"]["reviews"]
             targets={t["utterance_id"]:t for t in payload["target_utterances"]}
             assert set(payload["response_keys"].values())=={a,b}
@@ -1634,7 +1642,7 @@ def test_structured_advisory_reaches_comparator_and_frozen_next_batch(tmp_path):
     fresh=Model(propose,compare)
     _,summary=run(rows,fresh,cfg=config(batch_size=1),checkpoint_path=cp)
     assert summary["cache_hits"]==0 and fresh.calls
-    assert json.loads(cp.read_text())["schema"]=="native-review-progress/v6"
+    assert json.loads(cp.read_text())["schema"]=="native-review-progress/v7"
 
 
 @pytest.mark.parametrize("conflict",[False,True])
@@ -1852,32 +1860,36 @@ def test_grouped_caption_cannot_borrow_another_occurrences_surviving_frame():
 
 
 
-@pytest.mark.parametrize("persistent",[False,True])
-def test_flat_discourse_nomination_cannot_be_admitted(tmp_path,persistent):
+@pytest.mark.parametrize("defect,reason",[
+    ("flat","incomplete_term"),("overlong","invalid_or_overlong_sense")])
+def test_defective_discourse_term_is_withdrawn_without_losing_the_proposal(tmp_path,defect,reason):
     rows=[row(0,"明皇来了。","Emperor came."),row(1,"明皇走了。","Emperor left.")]
     a,b=[r["id"] for r in rows]
+    good=structured_term("明皇","Ming Emperor",b)
+    bad=structured_term("明皇","Ming Emperor",b,sense="x"*301 if defect=="overlong" else "ruler")
+    if defect=="flat":
+        bad.pop("interpretation")
     def propose(t,p):
         if t["utterance_id"]==b:
             return {"corrected_text":"Emperor left."}
-        term=structured_term("明皇","Ming Emperor",b)
-        if persistent or "response_keys" not in p:
-            term.pop("interpretation")
-        return {"corrected_text":"Ming Emperor came.","discourse_terms":[term]}
+        return {"corrected_text":"Ming Emperor came.","discourse_terms":[bad,good]}
     cp=tmp_path/"progress.json"
     result,report=run(rows,NominationModel(propose),cfg=config(batch_size=1),checkpoint_path=cp)
-    assert "invalid_structured_discourse_term" in json.dumps(report["proposal_recoveries"])
-    assert result[1]["translated_text"]=="Emperor left."
-    if persistent:
-        assert report["status"]=="completed_with_errors"
-        assert result[0]["translated_text"]=="Emperor came."
-        assert not report["discourse_terms"]
-    else:
-        assert report["status"]=="completed"
-        assert result[0]["translated_text"]=="Ming Emperor came."
-        assert report["discourse_terms"][0]["interpretation"]["kind"]=="entity"
-    records=[w["record"] for w in json.loads(cp.read_text())["records"].values()]
-    assert all("interpretation" in term for rec in records
-               for item in (rec["entries"] or {}).values() for term in item["discourse_terms"])
+    assert report["status"]=="completed" and report["proposal_recoveries"]==[]
+    assert result[0]["translated_text"]=="Ming Emperor came."
+    assert [x["interpretation"]["kind"] for x in report["discourse_terms"]]==["entity"]
+    assert report["discourse_assessments"][0]=={"target_id":a,"nominated":[good],
+        "withdrawn":[{"index":0,"reason":reason}]}
+    again,summary=run(rows,Model(lambda *_:pytest.fail("regenerated")),cfg=config(batch_size=1),checkpoint_path=cp)
+    assert again==result and summary["api_calls"]==0
+    # A rehashed record cannot hide or invent a withdrawal.
+    doc=json.loads(cp.read_text())
+    wrapped=next(w for w in doc["records"].values() if a in (w["record"]["entries"] or {}))
+    wrapped["record"]["entries"][a].pop("withdrawn_discourse_terms")
+    wrapped["sha256"]=digest(wrapped["record"])
+    cp.write_text(json.dumps(doc))
+    _,tampered=run(rows,Model(propose),cfg=config(batch_size=1),checkpoint_path=cp)
+    assert any("initial allocation mismatch" in e for e in tampered["errors"])
 
 
 def test_owned_caption_can_anchor_single_occurrence_alternative():

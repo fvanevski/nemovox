@@ -22,7 +22,7 @@ from nvidia_transcribe.semantic_context import text_digest
 from nvidia_transcribe import preferred_selection
 
 
-SCHEMA = "native-review-progress/v6"
+SCHEMA = "native-review-progress/v7"
 
 # Shared criterion assessments are the only native selection authority.
 # Natural-language explanations are diagnostic, not a second verdict.
@@ -226,6 +226,20 @@ def evaluate_findings(item, *, allow_empty=False):
                 regressions += 1
     return {"choice": "proposal" if improvements and not regressions else "original",
             "reason": item["reason"], "findings": deduped}
+
+
+def evidence_decision_groups(payload):
+    """Exact connected allocations one evidence request was asked to decide."""
+    groups = payload.get("decision_groups")
+    if (not isinstance(groups, list) or not groups
+            or any(not isinstance(group, list) or not group for group in groups)):
+        raise ValueError("Missing evidence decision groups")
+    members = [uid for group in groups for uid in group]
+    if (len(set(members)) != len(members)
+            or members != [t["utterance_id"] for t in payload["target_utterances"]]
+            or list((payload.get("response_keys") or {}).values()) != members):
+        raise ValueError("Evidence decision group ownership mismatch")
+    return groups
 
 
 def retryable_review_transport(exc):
@@ -459,6 +473,29 @@ def is_placeholder_assessment(reason: Any, *other_fields: Any) -> bool:
     return False
 
 
+def _assessment_bases(item):
+    adequacy = item.get("owned_meaning") or item.get("allocation_adequacy") or {}
+    return [(adequacy.get(role) or {}).get("basis") if isinstance(adequacy, dict)
+            and isinstance(adequacy.get(role) or {}, dict) else None for role in ("original", "proposal")]
+
+
+def settled_reason(item):
+    """Return (item, derived): fill a blank or filler summary from its own two bases.
+
+    The reason only summarizes the assessment; the status and basis of both
+    alternatives carry it. A row without two substantive bases is unchanged and
+    remains subject to rejection.
+    """
+    def hollow(text):
+        return not text.strip() or is_placeholder_text(text) or bool(_EMPTY_FILLER_RE.match(text))
+    reason, bases = item.get("reason"), _assessment_bases(item)
+    if (not isinstance(reason, str) or not hollow(reason)
+            or any(not _finding_text(b) or hollow(b) for b in bases)
+            or is_placeholder_assessment(*bases)):
+        return item, False
+    return {**item, "reason": f"Original: {bases[0].strip()} Proposal: {bases[1].strip()}"}, True
+
+
 def keyed_decisions(reply, aliases, *, schema=None, payload=None, rejected_errors=None):
     if schema is not None and preferred_schema(schema):
         if payload is None:
@@ -492,38 +529,13 @@ def keyed_decisions(reply, aliases, *, schema=None, payload=None, rejected_error
     features=policy_features(payload) if base else frozenset()
     prefer="adequate_tie" in features
     lesser="less_deficient" in features
-    def decode(alias,item):
-        if isinstance(item, dict):
-            aa = item.get("owned_meaning") or item.get("allocation_adequacy") or {}
-            ob = (aa.get("original") or {}).get("basis") if isinstance(aa, dict) else None
-            pb = (aa.get("proposal") or {}).get("basis") if isinstance(aa, dict) else None
-            if is_placeholder_assessment(item.get("reason"), ob, pb):
-                raise ValueError("placeholder_assessment")
-        if explicit:
-            if not isinstance(item,dict) or not isinstance(item.get("findings"),list) or any(
-                    not isinstance(f,dict) or "materiality" not in f for f in item["findings"]):
-                raise ValueError("missing_explicit_finding_materiality")
-            block = next(b for b in payload["ordered_passage"] if b.get("key")==alias)
-            if typed_adequacy_schema(schema):
-                from nvidia_transcribe.physical_authority import reduce_assessment
-                if candidate_adequacy_schema(schema):
-                    from nvidia_transcribe.corrective_realization import reduce_candidate_assessment
-                    decision=reduce_candidate_assessment(item,block.get("physical_contrast"),
-                                                         prefer_adequate_proposal=prefer,
-                                                         less_deficient_proposal=lesser)
-                    if "assessment_pair" in payload:
-                        decision["assessment_pair"]=deepcopy(payload["assessment_pair"])
-                    return decision
-                return reduce_assessment(item,block.get("physical_contrast"),prefer_adequate_proposal=prefer)
-            from nvidia_transcribe.allocation_physics import apply_measured_finding
-            item = apply_measured_finding(item, block.get("physical_contrast"))
-        return evaluate_findings(item)
     result={}
     for alias in aliases:
         if alias not in values:
             continue
         try:
-            decision=decode(alias,values[alias])
+            decision=_decode_single_decision(alias,values[alias],schema=schema,payload=payload,
+                                             prefer=prefer,lesser=lesser)
         except (ValueError,TypeError,KeyError,IndexError) as exc:
             if not partial:
                 raise
@@ -948,10 +960,8 @@ def _has_decision_schema(schema) -> bool:
 def _decode_single_decision(alias, item, *, schema, payload, prefer, lesser):
     """Run the exact per-key decision validator and return the decoded decision or raise."""
     if isinstance(item, dict):
-        aa = item.get("owned_meaning") or item.get("allocation_adequacy") or {}
-        ob = (aa.get("original") or {}).get("basis") if isinstance(aa, dict) else None
-        pb = (aa.get("proposal") or {}).get("basis") if isinstance(aa, dict) else None
-        if is_placeholder_assessment(item.get("reason"), ob, pb):
+        item, _ = settled_reason(item)
+        if is_placeholder_assessment(item.get("reason"), *_assessment_bases(item)):
             raise ValueError("placeholder_assessment")
     explicit = _has_decision_schema(schema) and explicit_findings_schema(schema)
     if explicit:
@@ -1004,7 +1014,7 @@ def _classify_duplicate_basis(val: dict) -> str:
 
 
 def reconstruct_comparative_outcomes(checkpoint_doc: dict) -> dict:
-    """Reconstruct comparative initial, recovery, and deferred outcomes from a v6 checkpoint.
+    """Reconstruct comparative initial, recovery, and deferred outcomes from a current checkpoint.
 
     Independently counts missing, invalid, partial, limit-reached, and
     transport/unknown cases, detects any canonical-ID leaks in wire schema
@@ -1013,7 +1023,7 @@ def reconstruct_comparative_outcomes(checkpoint_doc: dict) -> dict:
     from nvidia_transcribe.corrective_realization import POLICY as CANDIDATE_POLICY
 
     if not isinstance(checkpoint_doc, dict) or checkpoint_doc.get("schema") != SCHEMA:
-        raise ValueError("Expected a native-review-progress/v6 checkpoint document")
+        raise ValueError(f"Expected a {SCHEMA} checkpoint document")
 
     request_counts = {
         "total": 0,
@@ -1218,7 +1228,10 @@ def reconstruct_comparative_outcomes(checkpoint_doc: dict) -> dict:
                         try:
                             _decode_single_decision(k, val, schema=schema, payload=payload,
                                                     prefer=prefer, lesser=lesser)
-                            per_item.append((k, owner, "admitted", {"owner": owner, "status": "admitted"}))
+                            per_item.append((k, owner, "admitted", {
+                                "owner": owner, "status": "admitted",
+                                **({"normalized": "reason_from_bases"}
+                                   if isinstance(val, dict) and settled_reason(val)[1] else {})}))
                         except (ValueError, TypeError, KeyError, IndexError) as exc:
                             code = str(exc) or type(exc).__name__
                             detail = {"owner": owner, "status": "invalid", "error": code}

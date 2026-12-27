@@ -307,7 +307,8 @@ def _initial_entries(record, targets):
 
 def plans(record, targets):
     """Derive each opportunity from actual typed comparator and proposal bytes."""
-    from nvidia_transcribe.review_execution import comparison_ownership, keyed_decisions, typed_adequacy_schema
+    from nvidia_transcribe.review_execution import (comparison_ownership, evidence_decision_groups,
+                                                      keyed_decisions, typed_adequacy_schema)
     from nvidia_transcribe.translation_review import _passage_groups, _native_proposals
     entries=record["entries"]
     if entries is None:
@@ -394,10 +395,14 @@ def plans(record, targets):
         if supplemental is not None:
             req=_terminal_request(record,supplemental,("evidence_proposal","evidence_proposal_recovery"))
             pp=_json(req["messages"])
-            _require([r["utterance_id"] for r in pp["target_utterances"]]==members,
-                     "Corrective supplementary owner mismatch")
-            revised=_native_proposals({"choices":req["response"]},[targets[i] for i in group],
-                                      pp.get("response_keys"),supplemented=True)
+            decided=evidence_decision_groups(pp)
+            _require(members in decided,"Corrective supplementary owner mismatch")
+            requested={uid for ids in decided for uid in ids}
+            rejected={}
+            revised=_native_proposals({"choices":req["response"]},
+                                      [t for t in targets if t["utterance_id"] in requested],
+                                      pp["response_keys"],supplemented=True,rejected=rejected)
+            _require(not rejected.keys() & set(members),"Corrective supplementary allocation rejected")
             _require(all(entries[uid]["corrected_text"]==revised[uid]["corrected_text"]
                          and entries[uid]["initial_proposal"]=={
                              k:initial[uid][k] for k in ("corrected_text","reason")}

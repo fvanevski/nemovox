@@ -223,7 +223,9 @@ def test_evidence_proposal_and_comparison_omit_routing_caption_context(tmp_path)
     ev_props = [(s, p) for st, s, p in captured if st == "evidence_proposal"]
     comparisons = [(s, p) for st, s, p in captured if st == "comparison"]
     assert len(proposals) == 1
-    assert len(ev_props) == 2  # observed owner a + contextual owner b
+    # One call decides both the observed owner a and the contextual owner b.
+    (_, evidence), = ev_props
+    assert evidence["decision_groups"] == [[a], [b]]
     assert len(comparisons) == 1
 
     # caption_context present on proposal, omitted on evidence_proposal and comparison.
@@ -231,8 +233,8 @@ def test_evidence_proposal_and_comparison_omit_routing_caption_context(tmp_path)
     assert all("caption_context" not in p for _, p in ev_props)
     assert "caption_context" not in comparisons[0][1]
 
-    # All evidence_proposal calls share a 100% byte-identical system prompt (even across observed vs contextual).
-    assert len({s for s, _ in ev_props}) == 1
+    # Static keys still lead the user payload, so the cached prefix is unchanged.
+    assert next(iter(evidence)) == next(iter(proposals[0][1])) == "recording_context"
 
 
 def test_batch_literal_contexts_deduplicates_and_filters_cleanly():

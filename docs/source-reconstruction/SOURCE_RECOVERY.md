@@ -135,7 +135,7 @@ scoped evidence and residuals; historical candidates remain in Git history.
 
 ## Current downstream semantic selection
 
-Current specialist review uses owned NInfer native Messages, native-review-progress/v6 and mt_postedit_native_chronological_review_v2. See [semantic controls](../model-resources/SEMANTIC_CONTROLS.md) for shared-fidelity findings, deterministic selection, budget-limited behavior, reasoning and optional mechanisms. Caption observations can inform English without source rewrite. Confirmed no-video excludes visual nominations; unknown availability is not absence. Unknown native outcomes block same-job replay, including fresh flags. The source-recovery mechanism above remains unchanged by the serving transition.
+Current specialist review uses owned NInfer native Messages, native-review-progress/v7 and mt_postedit_native_chronological_review_v2. See [semantic controls](../model-resources/SEMANTIC_CONTROLS.md) for shared-fidelity findings, deterministic selection, budget-limited behavior, reasoning and optional mechanisms. Caption observations can inform English without source rewrite. Confirmed no-video excludes visual nominations; unknown availability is not absence. Unknown native outcomes block same-job replay, including fresh flags. The source-recovery mechanism above remains unchanged by the serving transition.
 
 ### Historical #37–41 semantic-policy development record
 

@@ -19,6 +19,7 @@ from nvidia_transcribe import subtitles, delivery_validation, review_projection
 from nvidia_transcribe.delivery_validation import physical_events, display_tokens, render_inventory
 from nvidia_transcribe.review_execution import comparison_ownership, evaluate_findings
 from nvidia_transcribe.recording_context import digest
+from nvidia_transcribe.review_literal_context import iter_comparison_groups
 from nvidia_transcribe.subtitle_pipeline import validate_deferred_review
 
 SCHEMA = "nemovox-private-foundation/v1"
@@ -276,13 +277,12 @@ def source_opportunity_projection(contract, checkpoint, render, presentation=Non
             if not request:
                 raise ValueError("Final source-evidence request unavailable")
             payload = json.loads(request["messages"][-1]["content"])
-            groups = payload.get("batch_literal_contexts", [])
-            local = [x for group in groups if uid in group["target_ids"]
-                     for x in group["observations"]]
+            local = [x for ids, observations in iter_comparison_groups(payload.get("batch_literal_contexts"))
+                     if uid in ids for x in observations]
             result.append({
                 "stage": stage, "request_sha256": ref,
                 "prior_caption_ids": caption_ids(payload.get("prior_literal_observations", [])),
-                "batch_caption_ids": caption_ids(payload.get("batch_literal_observations", []) + local),
+                "batch_caption_ids": caption_ids(local),
                 "direct_caption_ids": sorted(payload.get("admissible_caption_ids", {}).get(uid, [])
                     if isinstance(payload.get("admissible_caption_ids"), dict) else
                     [x["caption_id"] for group in payload.get("caption_alternatives", [])

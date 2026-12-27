@@ -412,8 +412,9 @@ def test_messages_comparative_review_rejects_worse_proposal_and_preserves_origin
     assert out[0]["translated_text"] == out[0]["machine_translated_text"] == rows[0]["translated_text"]
     assert out[0]["translation_review_status"] == "review_rejected_comparative_preserved_machine_translation"
     assert report["comparative_calls"] == report["comparative_rejections"] == 1
-    assert client.calls[1]["thinking_budget"] == 1024
-    assert client.calls[1]["reasoning_effort"] == "xhigh"
+    # Comparison follows the configured reasoning controls, including disabled thinking.
+    assert client.calls[1]["thinking_budget"] == 0
+    assert client.calls[1]["reasoning_effort"] == "none"
 
 
 def test_messages_comparative_review_accepts_contextual_repair():
@@ -492,8 +493,8 @@ def test_messages_source_first_and_comparator_receive_coherent_cross_turn_passag
     assert [x["utterance_id"] for x in compare["complete_target_passage"]]==["u0","u1"]
     assert compare["joined_primary_passage"]=="He closed it Door before leaving."
     assert compare["joined_candidate_passage"]=="He closed the door before leaving."
-    assert client.calls[0]["retry_max_tokens"]==16384
-    assert client.calls[1]["retry_max_tokens"]==16384
+    assert client.calls[0]["retry_max_tokens"]==32768
+    assert client.calls[1]["retry_max_tokens"]==32768
     assert [x["translated_text"] for x in out]==["He closed the","door before leaving."]
     assert [x["machine_translated_text"] for x in out]==[x["translated_text"] for x in rows]
     assert report["changed"]==2
@@ -556,7 +557,7 @@ def test_comparison_loop_uses_compact_response_same_evidence_and_caches_success(
     assert out[0]["translation_comparative_review"]["response_format"] == "compact_passage"
     assert client.calls[1]["messages"][1] == client.calls[2]["messages"][1]
     assert client.calls[1]["response_format"] != client.calls[2]["response_format"]
-    assert client.calls[1]["retry_max_tokens"] == 16384
+    assert client.calls[1]["retry_max_tokens"] == 32768
     assert "retry_max_tokens" not in client.calls[2]
     assert client.calls[2]["max_tokens"] == client.calls[1]["max_tokens"]
     assert client.calls[2]["thinking_budget"] == client.calls[1]["thinking_budget"]

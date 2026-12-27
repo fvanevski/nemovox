@@ -14,7 +14,7 @@ Confirm imported package and scripts resolve under the candidate root. The propo
 
 ## Offline comparison replay
 
-Use the existing current-version evaluation driver, with the actual translated contract and native-review-progress/v6 checkpoint from the same run. Preserve original bytes and compute full SHA-256 digests before use. Run in the exact candidate checkout. Choose a new output in an owner-only directory outside Git (mode 0700); the command creates the file exclusively with mode 0600. The contents include private dialogue and model diagnostics; never publish them.
+Use the existing current-version evaluation driver, with the actual translated contract and native-review-progress/v7 checkpoint from the same run. Preserve original bytes and compute full SHA-256 digests before use. Run in the exact candidate checkout. Choose a new output in an owner-only directory outside Git (mode 0700); the command creates the file exclusively with mode 0600. The contents include private dialogue and model diagnostics; never publish them.
 
 ```sh
 PYTHONPATH=src:. python -m scripts.evaluate_semantic_review replay-comparisons \

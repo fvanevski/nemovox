@@ -54,6 +54,11 @@ def fixtures():
     return rows,texts
 
 
+def own_context(payload,uid):
+    return [x for ids,observations in literal.iter_comparison_groups(payload.get("batch_literal_contexts"))
+            if uid in ids for x in observations]
+
+
 def test_same_batch_later_acquisition_reaches_earlier_generation_and_compare(tmp_path):
     rows,texts=fixtures()
     a,b,c=[r["id"] for r in rows]
@@ -64,21 +69,23 @@ def test_same_batch_later_acquisition_reaches_earlier_generation_and_compare(tmp
             return {"corrected_text":t["source_text"],
                     "evidence_request":evidence_request(uid)}
         assert len(provider.requests)==3  # all actual nominated acquisitions first
-        assert p["admissible_caption_ids"]=={uid:[]}
-        assert all(x["acquisition_target_id"]!=uid for x in p["batch_literal_observations"])
+        assert p["admissible_caption_ids"]=={a:[],b:[],c:[]}
+        assert all(x["acquisition_target_id"]!=uid for x in own_context(p,uid))
         # Synthetic response is deliberately fixed; only assert input binding.
         return {"corrected_text":"Correction for "+uid}
     cp=tmp_path/"review.json"
     client=Model(propose)
     out,summary=run(rows,client,evidence_provider=provider,checkpoint_path=cp)
     assert summary["status"]=="completed"
-    assert len(provider.requests)==3 and len(client.calls)==5
-    assert [x["acquisition_target_id"] for x in client.calls[1]["batch_literal_observations"]]==[b,c]
-    assert {x["acquisition_target_id"] for x in client.calls[2]["batch_literal_observations"]}=={a,c}
-    assert {x["acquisition_target_id"] for x in client.calls[3]["batch_literal_observations"]}=={a,b}
+    assert len(provider.requests)==3 and len(client.calls)==3
+    evidence=client.calls[1]
+    assert evidence["decision_groups"]==[[a],[b],[c]]
+    for uid,others in ((a,{b,c}),(b,{a,c}),(c,{a,b})):
+        assert {x["acquisition_target_id"] for x in own_context(evidence,uid)}==others
     assert all(x["authority"]=="observed_writing_not_speech"
-               for p in client.calls[1:4] for x in p["batch_literal_observations"])
-    blc = client.calls[4]["batch_literal_contexts"]
+               for x in evidence["batch_literal_contexts"]["observations"])
+    blc = client.calls[2]["batch_literal_contexts"]
+    assert blc == evidence["batch_literal_contexts"]
     assert len(blc["groups"]) == 3
     # Observations are deduplicated across groups rather than repeated per group.
     assert len(blc["observations"]) == 3
@@ -114,7 +121,7 @@ def test_prior_batch_actual_literal_reaches_next_initial_proposal_without_acquis
     client=Model(propose)
     out,summary=run(rows,client,cfg=config(batch_size=1),evidence_provider=provider,checkpoint_path=cp)
     assert summary["status"]=="completed" and len(provider.requests)==1 and len(client.calls)==7
-    assert not any("batch_literal_observations" in p for p in client.calls)
+    assert not any("batch_literal_contexts" in p for p in client.calls)
     assert all("machine_translation" not in x for p in client.calls
                for x in p.get("target_utterances",[]))
     assert "prior_literal_observations" in client.calls[4]  # comparator for second owner
@@ -187,12 +194,13 @@ def test_rehashed_supplement_context_wire_cannot_be_rebound(tmp_path):
     ref=record["entries"][rows[0]["id"]]["supplement_request_sha256"]
     request=record["requests"].pop(ref)
     payload=json.loads(request["messages"][-1]["content"])
-    payload["batch_literal_observations"][0]["literal_observation"]["literal_text"]="fabricated"
+    payload["batch_literal_contexts"]["observations"][0]["literal_observation"]["literal_text"]="fabricated"
     request["messages"][-1]["content"]=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
     new_ref=digest(request)
     record["requests"][new_ref]=request
-    record["entries"][rows[0]["id"]]["supplement_request_sha256"]=new_ref
-    out[0]["translation_review_supplement_request_sha256"]=new_ref
+    for r in out:
+        record["entries"][r["id"]]["supplement_request_sha256"]=new_ref
+        r["translation_review_supplement_request_sha256"]=new_ref
     wrapped["sha256"]=digest(record)
     cp.write_text(json.dumps(doc),encoding="utf-8")
     with pytest.raises(ValueError,match="Visible literal request projection mismatch"):
@@ -222,9 +230,9 @@ def test_current_writing_reaches_owner_without_own_nomination_and_replays(tmp_pa
             return {"corrected_text":t["source_text"],
                     **({"evidence_request":evidence_request(a)} if uid==a else {})}
         if uid==b:
-            assert p["supplementary_observations"]==[]
-            assert p["admissible_caption_ids"]=={b:[]}
-            assert p["batch_literal_observations"][0]["acquisition_target_id"]==a
+            assert [x["target_id"] for x in p["supplementary_observations"]]==[a]
+            assert p["admissible_caption_ids"][b]==[]
+            assert own_context(p,b)[0]["acquisition_target_id"]==a
         return {"corrected_text":"Contextual correction "+uid}
     cp=tmp_path/"progress.json"
     client=Model(propose)
@@ -232,8 +240,8 @@ def test_current_writing_reaches_owner_without_own_nomination_and_replays(tmp_pa
                    evidence_provider=provider,checkpoint_path=cp)
     assert report["status"]=="completed",report["errors"]
     assert len(provider.requests)==1
-    assert any([t["utterance_id"] for t in p.get("target_utterances",[])]==[b]
-               and "batch_literal_observations" in p for p in client.calls)
+    evidence,=[p for p in client.calls if "decision_groups" in p]
+    assert evidence["decision_groups"]==[[a],[b]] and own_context(evidence,b)
     # c was not dispatched, but the existing comparator sees the independently
     # scoped acquisition. No expanded caption authority or new visual call.
     comparator=client.calls[-1]
