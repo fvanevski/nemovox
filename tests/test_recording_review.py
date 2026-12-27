@@ -3105,10 +3105,82 @@ def test_fixed_layout_pressure_preserves_ordinary_presentation_acquisition(
     assert len(acquired)==int(evidence_enabled)
     assert provided==([doc] if evidence_enabled else [])
     assert previewed==([doc if evidence_enabled else None] if pressure_enabled else [])
+    if evidence_enabled:
+        # A finished review leaves the captions it read in the shared document.
+        # A rerun must get the first run's inputs, not the review's own output.
+        monkeypatch.setattr(presentation,"verify_media_source",lambda *a,**kw:None)
+        path=outdir/"presentation.observations.json"
+        fact={"time_s":1.5,"frame_sha256":"b"*64,"evidence_sha256":"c"*64,"video_stream_index":0,
+              "status":"absent","caption_ids":[],"contradictory":False,"source_language":"zh"}
+        path.write_text(json.dumps({**doc,"video_stream_index":0,"caption_frame_observations":[fact]}))
+        pipeline.generate_subtitles(media,recording_contract_path=raw,output_dir=outdir,
+            **pipeline_bindings(monkeypatch,client,cfg))
+        assert len(acquired)==1
+        assert provided[1]=={**doc,"video_stream_index":0}
+        assert previewed[1:]==([provided[1]] if pressure_enabled else [])
     assert (outdir/"presentation.observations.json").exists()==evidence_enabled
     final=json.loads((outdir/"translated.contract.json").read_text())
     assert final["utterances"][0]["machine_translated_text"]==primary
     assert final["utterances"][0]["translated_text"]==primary
+
+
+def test_rerun_of_a_finished_review_makes_no_model_call(tmp_path,monkeypatch):
+    """The ordinary route: a caption read during review must not change the review's own identity."""
+    from nvidia_transcribe import subtitle_pipeline as pipeline, presentation, allocation_physics
+    from nvidia_transcribe.caption_context import CAPTION_QUESTION
+    from nvidia_transcribe.moss_recording import build_native_recording
+    from nvidia_transcribe.subtitles import SubtitleConfig
+    from specialist_fakes import install_mt, pipeline_bindings
+
+    vision=FixtureVision({"observations":[],"visible_text":[],"caption_absent_frame_ids":["frame-2"]})
+    seed=visual_fixture(tmp_path,monkeypatch,[],vision)
+    media=seed.path
+    source={"path":str(media),"content_sha256":seed.media_sha,"fingerprint_sha256":"a"*64,"duration_s":30.0}
+    recording=build_native_recording(source,"zh",{"model":"local"},
+        {"text":"[1][S01]必须在桥关闭之前离开。[3.1]","generated_tokens":120,
+         "max_new_tokens":4096,"prompt_len":200,"max_input_tokens":131072},30.0,"audio")
+    raw=tmp_path/"recording.json"
+    raw.write_text(json.dumps(recording),encoding="utf-8")
+    uid=recording["utterances"][0]["id"]
+    install_mt(monkeypatch,{uid:"Leave before the bridge closes."})
+    doc={"schema":presentation.SCHEMA,"media_fingerprint_sha256":source["fingerprint_sha256"],
+         "media_content_sha256":source["content_sha256"],"duration_s":30.0,"video_stream_index":0,
+         "frame_size":[1920,1080],"active_picture":None,"samples":[],"caption_observations":[],
+         "status":"sampled","caption_status":"unknown","known_scene_boundaries_s":[]}
+    monkeypatch.setattr(presentation,"observe_media",lambda *a,**kw:deepcopy(doc))
+    monkeypatch.setattr(presentation,"verify_media_source",lambda *a,**kw:None)
+    monkeypatch.setattr("nvidia_transcribe.review_evidence.ReviewEvidenceProvider",
+        lambda **kw:ReviewEvidenceProvider(**{**kw,"review_resource":seed.review_resource,
+            "visual_resource":seed.visual_resource,"acoustic_resource":None,"review_client":vision}))
+    contexts=[]
+    original=allocation_physics.physical_context_for
+    def measured(*args):
+        contexts.append(original(*args))
+        return contexts[-1]
+    monkeypatch.setattr(allocation_physics,"physical_context_for",measured)
+    def propose(t,p):
+        if "supplementary_observations" in p:
+            return {"corrected_text":"Leave before the bridge closes."}
+        return {"corrected_text":"Leave before the bridge closes.","evidence_request":{
+            "kind":"visual","reference_id":uid,"question":CAPTION_QUESTION,"focus":"caption",
+            "reason":"Confirm uncertain wording."}}
+    cfg=pipeline.SubtitlePipelineConfig(source_quality="off",signs="off",translation_review=config(),
+        subtitles=SubtitleConfig(ass_layout="standard",schedule_aware_dwell=True,min_display_s=.6,max_display_s=2.1))
+    outdir=tmp_path/"job"
+    def generate(client):
+        pipeline.generate_subtitles(media,recording_contract_path=raw,output_dir=outdir,
+            **pipeline_bindings(monkeypatch,client,cfg))
+        return {name:(outdir/name).read_bytes() for name in
+                ("presentation.observations.json","translation-review.checkpoint.json")}
+    first=Model(propose)
+    saved=generate(first)
+    assert first.calls and len(vision.calls)==1
+    assert json.loads(saved["presentation.observations.json"])["caption_frame_observations"]
+    assert generate(Model(lambda *_:pytest.fail("finished review ran again")))==saved
+    assert len(vision.calls)==1
+    assert contexts[0] is not None and contexts[0].identity==contexts[1].identity
+    report=json.loads((outdir/"translated.contract.json").read_text())["translation_review"]
+    assert report["status"]=="completed" and report["api_calls"]==0
 
 
 def test_scoped_ordinary_pressure_comparison_and_resume(tmp_path):
