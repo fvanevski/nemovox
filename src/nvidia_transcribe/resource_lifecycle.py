@@ -373,12 +373,11 @@ class _DeferredTextClient:
                 attempt_journal=self.attempt_journal,
                 **({"recovery_receipt": recovery_receipt} if recovery_receipt is not None else {}),
             )
-        if self._guard is not None:self._guard()
         if use is not None:
             self._session_uses.add(use)
-        response=self._client.complete(**kwargs)
-        if self._guard is not None:self._guard()
-        return response
+        # Both clients check ownership before sending, on receipt and before
+        # settling each physical attempt.
+        return self._client.complete(**kwargs)
 
     def mark_review_failed(self) -> None:
         """Record a terminal review error caught by the canonical review loop.

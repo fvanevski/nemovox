@@ -337,8 +337,7 @@ def qwen4_session(resource,lifecycle,snapshot):
 
 
 def _assert_reasoning_owner(unit,snapshot,port,exe):
-    unit.assert_listener(port,exe)
-    u=unit.state()
+    u=unit.assert_listener(port,exe)
     require(u["SubState"]!="exited" and
             str(Path(f"/proc/{int(u['MainPID'])}/cwd").resolve(strict=True))==snapshot.cwd,
             "selected_ninfer_process_cwd")

@@ -5,6 +5,7 @@ frame timestamps, hidden model substitutions or unowned lifecycle operations.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from copy import deepcopy
 from dataclasses import asdict
@@ -708,14 +709,16 @@ class ReviewEvidenceProvider:
                  if caption_pack is not None else
                  caption_target_seeks(s,e,self.duration,self.max_frames,caption_target) if caption_target is not None
                  else visual_seeks(s,e,self.duration,self.max_frames,focus))
-        frames, blocks = [], []
-        for i,seek in enumerate(seeks):
-            reply = subprocess.run(
+        def extract(seek):
+            return subprocess.run(
                 ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{seek:.3f}",
                  "-i", str(self.path), "-map", "0:V:0", "-frames:v", "1",
                  "-vf", "scale=1280:-2", "-c:v", "mjpeg", "-q:v", "3",
-                 "-f", "image2pipe", "pipe:1"], capture_output=True, check=True, timeout=60)
-            data = reply.stdout
+                 "-f", "image2pipe", "pipe:1"], capture_output=True, check=True, timeout=60).stdout
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            images = list(pool.map(extract, seeks))
+        frames, blocks = [], []
+        for i,(seek,data) in enumerate(zip(seeks,images,strict=True)):
             frame = {"id": f"frame-{i+1}", "requested_seek_s": round(seek, 3),
                      "sha256": hashlib.sha256(data).hexdigest()}
             frames.append(frame)
