@@ -19,7 +19,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-from nvidia_transcribe.model_resources import ModelResource
+from nvidia_transcribe.model_resources import ModelResource, REASONING_ADAPTERS, reasoning_available
+from nvidia_transcribe.reasoning_uses import BUILT_IN, VISUAL_USES, ReasoningUses
 
 
 class ResourceLifecycleError(RuntimeError):
@@ -84,9 +85,8 @@ class ModelLifecycle:
 
     def inspect(self, resource: ModelResource) -> dict[str, str | bool]:
         """Read-only status for Studio; never starts/stops or loads any model."""
-        if resource.adapter == "ninfer_qwen4":
-            from nvidia_transcribe.qwen4_runtime import available
-            installed=available(resource)
+        if resource.adapter in REASONING_ADAPTERS:
+            installed=reasoning_available(resource)
             return {"state": "startable_local_worker" if installed else "worker_unavailable",
                     "ready": False, "managed": True, "startable": installed}
         if resource.adapter == "moss_events":
@@ -172,12 +172,11 @@ class ModelLifecycle:
 
     @contextmanager
     def endpoint(self, resource: ModelResource, *, qwen_snapshot=None) -> Iterator:
-        if resource.adapter == "ninfer_qwen4":
+        if resource.adapter in REASONING_ADAPTERS:
             from nvidia_transcribe.specialist_runtime import qwen4_session
-            from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
             _service_config(self.config_path)
             with self._lock():
-                snapshot=qwen_snapshot or Qwen4Snapshot.observe(resource)
+                snapshot=qwen_snapshot or observe_runtime(resource)
                 with qwen4_session(resource,self,snapshot) as guard:
                     yield guard
             return
@@ -199,13 +198,28 @@ class ModelLifecycle:
 
 
 
+def observe_runtime(resource: ModelResource):
+    """The selected installation as it is now, whichever runtime serves it."""
+    if resource.adapter == "basalt":
+        from nvidia_transcribe.basalt_runtime import BasaltSnapshot
+        return BasaltSnapshot.observe(resource)
+    from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
+    return Qwen4Snapshot.observe(resource)
+
+
 class _DeferredTextClient:
-    """Acquire a text service at the first uncached inference request."""
+    """Acquire a text service at the first uncached inference request.
+
+    A stage can use several reasoning resources. Each has its own client; all of
+    them form one group that shares the job's attempt journal and holds at most
+    one running session, because the models do not fit on the GPU together.
+    """
 
     def __init__(self, manager: ModelLifecycle, resource: ModelResource, *,
                  timeout_s: float = 180.0, reasoning_effort: str | None = None,
-                 wire_protocol: str = "ninfer_messages", recover_verified_errors: bool = False) -> None:
-        if wire_protocol != "ninfer_messages" or resource.adapter != "ninfer_qwen4":
+                 wire_protocol: str = "ninfer_messages", recover_verified_errors: bool = False,
+                 uses: ReasoningUses = BUILT_IN, group: list | None = None) -> None:
+        if wire_protocol != "ninfer_messages" or resource.adapter not in REASONING_ADAPTERS:
             raise ValueError("Unsupported managed text-review wire protocol")
         self.manager = manager
         self.resource = resource
@@ -219,8 +233,28 @@ class _DeferredTextClient:
         self.verified_errors = []
         self.recover_verified_errors = recover_verified_errors
         self._completion_lock = threading.Lock()
-        from nvidia_transcribe.qwen4_runtime import Qwen4Snapshot
-        self.qwen_snapshot = Qwen4Snapshot.observe(resource)
+        self.qwen_snapshot = observe_runtime(resource)
+        self.reasoning_uses = uses
+        self._session_uses: set[str] = set()
+        self._group = [] if group is None else group
+        self._group.append(self)
+
+    def for_use(self, name: str) -> "_UseClient":
+        """This stage's client for one named use, on the resource configured for it."""
+        resource = self.reasoning_uses.resource(name)
+        target = self._group[0]  # the stage's own resource
+        if resource is not None:
+            wanted = resource.fingerprint()
+            target = next((c for c in self._group if c.resource.fingerprint() == wanted), None)
+            if target is None:
+                target = _DeferredTextClient(self.manager, resource, timeout_s=self.timeout_s,
+                    reasoning_effort=self.reasoning_effort, wire_protocol=self.wire_protocol,
+                    recover_verified_errors=self.recover_verified_errors, uses=self.reasoning_uses,
+                    group=self._group)
+                target.attempt_journal = self.attempt_journal
+        if name in VISUAL_USES and not getattr(target.qwen_snapshot, "vision", True):
+            raise ResourceLifecycleError("reasoning_resource_without_vision", name)
+        return _UseClient(target, name)
 
     @property
     def execution_fingerprint(self):
@@ -241,7 +275,7 @@ class _DeferredTextClient:
         if self.qwen_snapshot is None:
             return
         from nvidia_transcribe.ninfer_native_contract import NInferAttemptJournal
-        if checkpoint is None or self._scope is not None:
+        if checkpoint is None or any(c._scope is not None for c in self._group):
             raise ValueError("Owned canonical review requires a job checkpoint before acquisition")
         journal = NInferAttemptJournal(checkpoint)
         if self.attempt_journal is not None and self.attempt_journal.pending != journal.pending:
@@ -250,7 +284,8 @@ class _DeferredTextClient:
             journal.check_clear()
         except (OSError,ValueError) as exc:
             raise ResourceLifecycleError("ninfer_unresolved_attempt") from exc
-        self.attempt_journal = journal
+        for client in self._group:
+            client.attempt_journal = journal
 
     def complete(self, **kwargs):
         if not self._completion_lock.acquire(blocking=False):
@@ -304,7 +339,7 @@ class _DeferredTextClient:
             response["_client_request_diagnostics"]["verified_error_recovery"] = exc.receipt
             return response
 
-    def _complete_once(self, *, recovery_receipt=None, **kwargs):
+    def _complete_once(self, *, recovery_receipt=None, use=None, **kwargs):
         if self.qwen_snapshot is not None:
             if self.attempt_journal is None:
                 raise ResourceLifecycleError("ninfer_job_journal_required")
@@ -318,12 +353,18 @@ class _DeferredTextClient:
                    for cap in caps if cap is not None):
                 raise ValueError("Declared context capacity admission failed")
         if self._scope is None:
+            # Another model may still hold the GPU: release it first.
+            for client in self._group:
+                client._release()
             self.check_execution_identity()
             scope = self.manager.endpoint(self.resource, **({"qwen_snapshot":self.qwen_snapshot} if self.qwen_snapshot is not None else {}))
             self._guard = scope.__enter__()
             self._scope = scope
-            from nvidia_transcribe.ninfer_messages_client import NInferMessagesTextClient
-            self._client = NInferMessagesTextClient(
+            if self.resource.adapter == "basalt":
+                from nvidia_transcribe.basalt_messages_client import BasaltMessagesTextClient as TextClient
+            else:
+                from nvidia_transcribe.ninfer_messages_client import NInferMessagesTextClient as TextClient
+            self._client = TextClient(
                 base_url=self.resource.endpoint or "",
                 model=self.resource.model or "",
                 timeout_s=self.timeout_s, reasoning_effort=self.reasoning_effort,
@@ -333,6 +374,8 @@ class _DeferredTextClient:
                 **({"recovery_receipt": recovery_receipt} if recovery_receipt is not None else {}),
             )
         if self._guard is not None:self._guard()
+        if use is not None:
+            self._session_uses.add(use)
         response=self._client.complete(**kwargs)
         if self._guard is not None:self._guard()
         return response
@@ -343,17 +386,48 @@ class _DeferredTextClient:
         Only the current owned session is affected. No resource acquisition,
         exception injection, or carryover to a subsequent session.
         """
-        if self.qwen_snapshot is not None and self._guard is not None:
-            self._guard.mark_failed()
+        for client in self._group:
+            if client._guard is not None:
+                client._guard.mark_failed()
 
     def close(self, exc_type=None, exc=None, traceback=None) -> None:
+        """Release whichever of this stage's sessions is running."""
+        for client in self._group:
+            client._release(exc_type, exc, traceback)
+
+    def _release(self, exc_type=None, exc=None, traceback=None) -> None:
         if self._scope is not None:
             scope, self._scope = self._scope, None
             self._guard = None
             self._client = None
             # Explicit mid-stage release is a normal exit. A failed/cancelled
             # managed body must deliver its actual exception to the owned scope.
-            scope.__exit__(exc_type, exc, traceback)
+            stages = getattr(self.manager, "selected_stages", [])
+            before = len(stages)
+            uses, self._session_uses = sorted(self._session_uses), set()
+            try:
+                scope.__exit__(exc_type, exc, traceback)
+            finally:
+                # Which calls this session served, so model switches are visible.
+                if uses and len(stages) > before:
+                    stages[-1]["reasoning_uses"] = uses
+
+
+class _UseClient:
+    """One named use's view of the client that serves it."""
+
+    def __init__(self, target: _DeferredTextClient, name: str) -> None:
+        self._target = target
+        self._name = name
+
+    def __getattr__(self, key):
+        return getattr(self._target, key)
+
+    def complete(self, **kwargs):
+        return self._target.complete(use=self._name, **kwargs)
+
+    def complete_without_recovery(self, **kwargs):
+        return self._target.complete_without_recovery(use=self._name, **kwargs)
 
 
 @contextmanager
@@ -361,12 +435,16 @@ def managed_text_client(manager: ModelLifecycle, resource: ModelResource, *,
                         timeout_s: float = 180.0,
                         reasoning_effort: str | None = None,
                         wire_protocol: str = "ninfer_messages",
-                        recover_verified_errors: bool = False) -> Iterator[_DeferredTextClient]:
-    """Use the owned native Messages lifecycle for bounded reasoning."""
+                        recover_verified_errors: bool = False,
+                        uses: ReasoningUses = BUILT_IN) -> Iterator[_DeferredTextClient]:
+    """Use the owned native Messages lifecycle for bounded reasoning.
+
+    ``resource`` serves every use that ``uses`` does not give its own resource.
+    """
     client = _DeferredTextClient(manager, resource, timeout_s=timeout_s,
                                  reasoning_effort=reasoning_effort,
                                  wire_protocol=wire_protocol,
-                                 recover_verified_errors=recover_verified_errors)
+                                 recover_verified_errors=recover_verified_errors, uses=uses)
     exc_info = (None, None, None)
     try:
         yield client
@@ -375,4 +453,5 @@ def managed_text_client(manager: ModelLifecycle, resource: ModelResource, *,
         raise
     finally:
         client.close(*exc_info)
-        client.check_execution_identity()
+        for member in client._group:
+            member.check_execution_identity()

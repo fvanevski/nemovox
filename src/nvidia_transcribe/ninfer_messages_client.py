@@ -16,9 +16,13 @@ from typing import Any
 # admission remain the admitted engine's responsibility. Only inline still images are
 # supported: no URLs, remote fetching, implicit file reads or video.
 _MAX_IMAGE_BYTES = 8 * 1024 * 1024
-# Generous but bounded production quality-call completion allowances.
-QUALITY_COMPLETION_TOKENS = 8192
-QUALITY_RETRY_TOKENS = 16384
+# Generous but bounded production quality-call allowances. One review call owns
+# many decisions, so thinking is sized for the batch and the answer keeps its own
+# 8,192 tokens. "high" is Qwen4's native default effort (#189).
+QUALITY_EFFORT = "high"
+QUALITY_THINKING_TOKENS = 16384
+QUALITY_COMPLETION_TOKENS = QUALITY_THINKING_TOKENS + 8192
+QUALITY_RETRY_TOKENS = 32768
 QUALITY_TIMEOUT_S = 600.0
 _RUNAWAY_WHITESPACE_CHARS = 1024
 
@@ -250,6 +254,10 @@ def normalize(answer):
     return "".join(text),"".join(thought)
 
 
+class RequestNotSent(ResourceLifecycleError):
+    """Refused before dispatch, with nothing journaled: there is no attempt to remember."""
+
+
 class VerifiedNativeError(ResourceLifecycleError):
     """A positively settled execution failure; never an assistant response."""
 
@@ -260,6 +268,8 @@ class VerifiedNativeError(ResourceLifecycleError):
 
 
 class NInferMessagesTextClient:
+    runtime="ninfer"
+
     def __init__(self,*,base_url,model,timeout_s=600.,reasoning_effort=None,
                  owner_guard,context_limit,api_key=None,owned_local_model=True,attempt_journal=None,
                  recovery_receipt=None):
@@ -364,7 +374,7 @@ class NInferMessagesTextClient:
             raise ResourceLifecycleError("ninfer_concurrent_native_request")
         try:
             if self._poisoned:
-                raise ResourceLifecycleError("ninfer_native_attempt_unverified")
+                raise ResourceLifecycleError(self.runtime+"_native_attempt_unverified")
             try:
                 self.attempt_journal.check_clear()
             except (OSError,ValueError) as exc:
@@ -400,7 +410,7 @@ class NInferMessagesTextClient:
                         self.owner_guard.mark_failed()
                         if isinstance(exc,(KeyboardInterrupt,SystemExit,ResourceLifecycleError)):
                             raise
-                        raise ResourceLifecycleError("ninfer_native_attempt_unverified",type(exc).__name__) from exc
+                        raise ResourceLifecycleError(self.runtime+"_native_attempt_unverified",type(exc).__name__) from exc
                     receipt.update(declared_context_limit=self.context_limit,text_wire_proxy=proxy)
                     attempts.append(receipt)
                     if receipt["stop_reason"]!="max_tokens":
@@ -415,7 +425,7 @@ class NInferMessagesTextClient:
                              "prompt_tokens_details":{"cached_tokens":receipt["cached_prompt_tokens"]},
                              "completion_tokens":receipt["output_tokens"],
                              "completion_tokens_details":{"reasoning_tokens":receipt["reported_thinking_tokens"]}},
-                    "_client_request_diagnostics":{"protocol":"ninfer_anthropic_messages",
+                    "_client_request_diagnostics":{"protocol":self.runtime+"_anthropic_messages",
                         "native_stop_reason":stop,"completion_attempts":attempts,
                         "input_image_count":len(images),"input_images":images,
                         "reasoning_effort_requested":effort,

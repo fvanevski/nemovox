@@ -321,7 +321,7 @@ def main():
                     stage="vision"
                     provider=ReviewEvidenceProvider(media_path=video,contract=contract,lifecycle=manager,
                         review_resource=resource,visual_resource=visual,acoustic_resource=None,
-                        review_client=client,max_frames=3,visual_thinking_budget=1024)
+                        review_client=client,max_frames=3)
                     evidence=provider.collect(rows[0]["id"],{"kind":"visual","reference_id":rows[0]["id"],
                         "question":"Describe the visible picture and its dominant color.","focus":"scene"})
                     write(out/"visual-observation.json",evidence)

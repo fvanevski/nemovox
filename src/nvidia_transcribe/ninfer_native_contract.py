@@ -172,6 +172,9 @@ def private_stat(st):
 class NInferAttemptJournal:
     """One durable intent per job; no replay after ambiguous request.
 
+    Every owned reasoning runtime writes this same journal, so an unresolved
+    request on one of them blocks the job whichever one is selected next.
+
     Keep old Basalt uncertainty blocking even after an incompatible review
     checkpoint is invalidated. No compatibility execution path or cleanup.
     The caller must bind the actual owned session and exact request bytes,

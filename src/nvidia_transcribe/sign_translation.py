@@ -23,16 +23,16 @@ from pathlib import Path
 import re
 from typing import Any, Iterable
 
-from nvidia_transcribe import series_glossary, source_track
+from nvidia_transcribe import reasoning_uses, series_glossary, source_track
 from nvidia_transcribe.recording_context import digest, encode
-from nvidia_transcribe.semantic_processing import StageInference, unique_object
+from nvidia_transcribe.semantic_processing import unique_object
 from nvidia_transcribe.source_script import has_source_script
 
 SCHEMA = "nemovox-sign-translation/v1"
 CHECKPOINT_SCHEMA = "nemovox-sign-review/v1"
 NAME = "source-track.signs.translated.json"
 CHECKPOINT_NAME = "sign-review.checkpoint.json"
-CONTROLS = StageInference("high", 2048, 8192)
+USE = "sign_translation"
 MAX_REQUESTS = 2
 REQUEST_SIGNS = 24
 # Kept well inside the specialist's completion limit.
@@ -165,7 +165,7 @@ def _plan(units, contract, glossary, series_terms) -> list[dict[str, Any]]:
     return [{"signs": items[k:k + REQUEST_SIGNS]} for k in range(0, len(items), REQUEST_SIGNS)]
 
 
-def _request(window: dict[str, Any]) -> dict[str, Any]:
+def _request(window: dict[str, Any], controls) -> dict[str, Any]:
     ids = [s["id"] for s in window["signs"]]
     item = {"type": "object", "additionalProperties": False, "required": ["id", "english", "purpose"],
             "properties": {"id": {"type": "string", "enum": ids}, "english": {"type": "string"},
@@ -173,9 +173,9 @@ def _request(window: dict[str, Any]) -> dict[str, Any]:
     schema = {"type": "object", "additionalProperties": False, "required": ["signs"],
               "properties": {"signs": {"type": "array", "items": item, "maxItems": len(ids)}}}
     return {"messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": encode(window)}],
-            "max_tokens": CONTROLS.max_tokens, "temperature": 0.,
+            "max_tokens": controls.max_tokens, "temperature": 0.,
             "response_format": {"type": "json_schema", "schema": schema},
-            **CONTROLS.wire(include_retry=False), "stop_on_whitespace_loop": True}
+            **controls.wire(include_retry=False), "stop_on_whitespace_loop": True}
 
 
 def _write(path: Path, value: Any) -> None:
@@ -186,8 +186,10 @@ def _write(path: Path, value: Any) -> None:
 
 def _acquire(client, windows, checkpoint: Path, resume: bool) -> tuple[list[dict[str, Any]], str | None]:
     """Received stages in window order, and why any later window has none."""
-    from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError
-    binding = digest({"windows": windows, "controls": CONTROLS.wire(), "max_tokens": CONTROLS.max_tokens,
+    from nvidia_transcribe.ninfer_messages_client import RequestNotSent, VerifiedNativeError
+    controls = reasoning_uses.controls_for(client, USE)
+    client = reasoning_uses.for_use(client, USE)
+    binding = digest({"windows": windows, "controls": controls.wire(), "max_tokens": controls.max_tokens,
                       "prompt": PROMPT, "runtime": getattr(client, "execution_fingerprint", None)})
     state = json.loads(checkpoint.read_text(encoding="utf-8")) if checkpoint.exists() else None
     if state is not None:
@@ -202,12 +204,16 @@ def _acquire(client, windows, checkpoint: Path, resume: bool) -> tuple[list[dict
     state = state or {"schema": CHECKPOINT_SCHEMA, "binding": binding, "stages": []}
     stages = state["stages"]
     for window in windows[len(stages):]:
-        kwargs = _request(window)
+        kwargs = _request(window, controls)
         stage = {"request": kwargs, "status": "pending"}
         stages.append(stage)
         _write(checkpoint, state)
         try:
             response = client.complete(**kwargs)
+        except RequestNotSent:
+            stages.pop()  # nothing reached the model: no attempt to remember
+            _write(checkpoint, state)
+            raise
         except (VerifiedNativeError, ValueError) as exc:
             # A settled failure: optional review abstains. An unknown transport or
             # ownership outcome is not caught and fails the job closed.
@@ -319,7 +325,7 @@ def finish(record: dict[str, Any], translations: dict[str, Any], *, contract: di
                                for t in unit["terms"]] if unit["english"] is not None else []})
     return {"schema": SCHEMA, "signs_sha256": digest_record(record),
             "authority": "editorial_source_track_not_speech", "signs": entries,
-            "review": {"requests": len(stages), "controls": CONTROLS.wire(),
+            "review": {"requests": len(stages), "controls": reasoning_uses.controls_for(client, USE).wire(),
                        "usage": [s["response"].get("usage") for s in stages]},
             "counts": {k: sum(s["status"] == k for s in entries)
                        for k in ("reviewed", "machine_translation", "unavailable")}}

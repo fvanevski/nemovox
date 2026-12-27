@@ -109,7 +109,7 @@ def prior_cases(path):
                     q.require(attempt["status"]=="received" and request["stage"]=="corrective_generation"
                               and request["transport_error"] is None and q.digest(request)==ref,
                               "Prior repair terminal binding")
-                    controls=cr._controls("generation")
+                    controls=cr._controls(None,"corrective_generation")
                     q.require(controls["max_tokens"]==3072 and controls["thinking_budget"]==1024
                               and controls["reasoning_effort"]=="high","Unmatched generation envelope")
                     body,images=q.wire_body(request["messages"],controls["max_tokens"],
@@ -203,7 +203,7 @@ def prepare(args):
 
 def direct_case(client,case):
     payload=q.json_bytes(case["messages"][-1]["content"])
-    controls=cr._controls("generation")
+    controls=cr._controls(client,"corrective_generation")
     response=client.complete_without_recovery(messages=case["messages"],
                     response_format={"type":"json_schema","schema":case["schema"]},**controls)
     try:

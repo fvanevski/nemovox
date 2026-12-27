@@ -17,13 +17,15 @@ import os
 import re
 import subprocess
 import time
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Sequence
 
 import cv2
 import numpy as np
 
-from nvidia_transcribe.ninfer_messages_client import image_content_block
+from nvidia_transcribe import reasoning_uses
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent, image_content_block
 
 SCHEMA = "nemovox-picture-cards/v1"
 RECORD_NAME = "picture-cards.json"
@@ -374,10 +376,14 @@ def scan_picture_cards(
     work_dir = out / "picture-cards-work"
     t0 = time.monotonic()
     frames = _sample_frames(media, work_dir / "frames", step_s=step_s)
+    client = reasoning_uses.for_use(client, "picture_cards")
+    scan_controls = reasoning_uses.controls_for(client, "picture_cards", answer_tokens=512)
+    verify_controls = reasoning_uses.controls_for(client, "picture_cards", answer_tokens=256)
     model_fp = str(getattr(client, "execution_fingerprint", "") or "")
     binding = hashlib.sha256(
         json.dumps({"schema": SCHEMA, "media": media.name, "step_s": step_s,
-                    "frames": len(frames), "model_fp": model_fp}, sort_keys=True).encode("utf-8")
+                    "frames": len(frames), "model_fp": model_fp,
+                    "controls": [asdict(scan_controls), asdict(verify_controls)]}, sort_keys=True).encode("utf-8")
     ).hexdigest()
 
     state: dict[str, Any] = {"schema": SCHEMA, "binding": binding, "sheets": {}, "verifications": {}}
@@ -393,8 +399,6 @@ def scan_picture_cards(
     if callable(bind_journal) and getattr(client, "_scope", None) is None and getattr(client, "attempt_journal", None) is None:
         bind_journal(ckpt)
     complete_fn = getattr(client, "complete_without_recovery", None) or client.complete
-    effort = getattr(client, "reasoning_effort", None)
-    tb, mt = (1024, 3072) if effort in ("low", "medium", "high", "xhigh") else (0, 512)
 
     raw_hits: list[dict[str, Any]] = []
     sheet_batches = [frames[i:i + 9] for i in range(0, len(frames), 9)][:max_sheets]
@@ -414,13 +418,15 @@ def scan_picture_cards(
                             {"type": "text", "text": f"Inspect cells 1..{len(batch)} and return any story card hits."},
                         ]},
                     ],
-                    max_tokens=mt,
+                    max_tokens=scan_controls.max_tokens,
                     temperature=0.0,
-                    thinking_budget=tb,
+                    **scan_controls.wire(include_retry=False),
                     response_format={"type": "json_schema", "schema": SCAN_SCHEMA},
                 )
                 hits = json.loads(resp["choices"][0]["message"]["content"]).get("hits") or []
                 state["sheets"][s_key] = {"status": "received", "hits": hits}
+            except RequestNotSent:
+                raise
             except Exception as exc:
                 state["sheets"][s_key] = {"status": "failed", "error": type(exc).__name__}
                 hits = []
@@ -480,15 +486,17 @@ def scan_picture_cards(
                         {"type": "text", "text": "Verify whether both frames show the same story card and transcribe its exact text."},
                     ]},
                 ],
-                max_tokens=mt if tb > 0 else 256,
+                max_tokens=verify_controls.max_tokens,
                 temperature=0.0,
-                thinking_budget=tb,
+                **verify_controls.wire(include_retry=False),
                 response_format={"type": "json_schema", "schema": VERIFY_SCHEMA},
             )
             parsed = json.loads(resp["choices"][0]["message"]["content"])
             card = {"start": s, "end": e, "frames": times, **parsed}
             state["verifications"][v_key] = {"status": "received", "card": card}
             verified_cards.append(card)
+        except RequestNotSent:
+            raise
         except Exception as exc:
             state["verifications"][v_key] = {"status": "failed", "error": type(exc).__name__}
         _atomic_write(ckpt, state)

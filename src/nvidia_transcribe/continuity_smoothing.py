@@ -2,12 +2,13 @@
 from copy import deepcopy
 import json
 
-from nvidia_transcribe import connected_units, preferred_selection
+from nvidia_transcribe import connected_units, preferred_selection, reasoning_uses
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent
 from nvidia_transcribe.recording_context import digest, encode
-from nvidia_transcribe.semantic_processing import StageInference, unique_object
+from nvidia_transcribe.semantic_processing import unique_object
 
 SCHEMA = "native-continuity-smoothing/v1"
-CONTROLS = StageInference("xhigh",1024,8192)
+USE = "continuity_smoothing"
 STATUS = "review_rejected_continuity_preserved_machine_translation"
 MISMATCHES = ("none","referential","chronology","continuity","duplicated_meaning","other_material")
 PROMPT = (
@@ -74,7 +75,7 @@ def plan(rows,selected,batch_size,before,after):
             "track_sha256":digest(projected),"batches":batches}
 
 
-def request(payload):
+def request(payload,controls):
     value={"type":"object","properties":{
         "choice":{"type":"string","enum":["keep","original"]},
         "mismatch":{"type":"string","enum":list(MISMATCHES)},
@@ -84,9 +85,9 @@ def request(payload):
     schema={"type":"object","properties":{"decisions":{"type":"object","properties":props,
             "required":list(props),"additionalProperties":False}},"required":["decisions"],"additionalProperties":False}
     return {"messages":[{"role":"system","content":PROMPT},{"role":"user","content":encode(payload)}],
-            "max_tokens":CONTROLS.max_tokens,"temperature":0.,
+            "max_tokens":controls.max_tokens,"temperature":0.,
             "response_format":{"type":"json_schema","schema":schema},
-            **CONTROLS.wire(include_retry=False),"stop_on_whitespace_loop":True}
+            **controls.wire(include_retry=False),"stop_on_whitespace_loop":True}
 
 
 def decode(response,payload):
@@ -118,7 +119,7 @@ def decode(response,payload):
 def _result(record):
     outcomes=[]
     for payload,stage in zip(record["plan"]["batches"],record["stages"],strict=True):
-        if (stage.get("status")!="received" or stage.get("request")!=request(payload)
+        if (stage.get("status")!="received" or stage.get("request")!=request(payload,reasoning_uses.recorded_controls(stage.get("request"),USE))
                 or stage.get("response_sha256")!=digest(stage["response"])):
             raise ValueError("Smoothing stage receipt mismatch")
         for key,item in decode(stage["response"],payload).items():
@@ -169,6 +170,9 @@ def summary(record,outcomes):
 
 def acquire(client,progress,rows,selected,batch_size,before,after,runtime):
     frozen=plan(rows,selected,batch_size,before,after)
+    runtime={**runtime,USE:reasoning_uses.identity_for(client,USE)}
+    controls=reasoning_uses.controls_for(client,USE)
+    client=reasoning_uses.for_use(client,USE)
     binding=digest({"schema":SCHEMA,"plan":frozen,"runtime":runtime})
     record=progress.continuity_smoothing
     if record is None:
@@ -183,7 +187,7 @@ def acquire(client,progress,rows,selected,batch_size,before,after,runtime):
     if len(stages)>len(frozen["batches"]):
         raise ValueError("Unexpected smoothing stages")
     for index,payload in enumerate(frozen["batches"]):
-        kwargs=request(payload)
+        kwargs=request(payload,controls)
         if index<len(stages):
             stage=stages[index]
             if (stage.get("request")!=kwargs or stage.get("status")!="received"
@@ -198,6 +202,10 @@ def acquire(client,progress,rows,selected,batch_size,before,after,runtime):
             response=client.complete(**kwargs)
             stage.update(status="received",response=deepcopy(response),response_sha256=digest(response))
             progress.save()
+        except RequestNotSent:
+            stages.pop()  # nothing reached the model: no attempt to remember
+            progress.continuity_smoothing=record if stages else None;progress.save()
+            raise
         except BaseException:
             stage["status"]="failed";progress.save();raise
         actual=response.get("_client_request_diagnostics",{}).get("completion_attempts",[])

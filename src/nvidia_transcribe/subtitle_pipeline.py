@@ -34,7 +34,9 @@ from nvidia_transcribe.translation import (
     translate_utterances,
 )
 from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
-from nvidia_transcribe.ninfer_messages_client import QUALITY_COMPLETION_TOKENS, QUALITY_TIMEOUT_S
+from nvidia_transcribe.model_resources import REASONING_ADAPTERS
+from nvidia_transcribe.ninfer_messages_client import (
+    QUALITY_COMPLETION_TOKENS, QUALITY_EFFORT, QUALITY_THINKING_TOKENS, QUALITY_TIMEOUT_S)
 from nvidia_transcribe.utterances import apply_validation_overlay
 
 
@@ -58,7 +60,6 @@ class SubtitlePipelineConfig:
     validation_overlay_path: str | Path | None = None
     review_evidence: str = "auto"
     visual_max_frames: int = 6
-    visual_thinking_budget: int = 1024
     adaptive_semantics: str = "auto"
     # Automatic series glossary selection and accumulation; "off" is a
     # diagnostic override, not a user activation requirement.
@@ -281,10 +282,10 @@ def validate_deferred_review(rows, review, translation, *, allow_viewing_overlay
 
 
 def _review_binding_admitted(cfg, lifecycle_resources) -> bool:
-    """The exact owned Qwen4 binding the review gate requires, checked before any hint request."""
+    """The exact owned reasoning binding the review gate requires, checked before any hint request."""
     review = (lifecycle_resources or {}).get("translation_review")
     visual = (lifecycle_resources or {}).get("visual_inspection", review)
-    return (review is not None and review.adapter == "ninfer_qwen4" and visual is not None
+    return (review is not None and review.adapter in REASONING_ADAPTERS and visual is not None
             and visual.fingerprint() == review.fingerprint()
             and cfg.translation_review.resource_fingerprint in ("", None, review.fingerprint()))
 
@@ -306,7 +307,7 @@ def _recognize_with_hints(media, *, out_dir, cfg, asr_resource, lifecycle, lifec
             # only when the source-track and series tiers yield nothing.
             return managed_text_client(lifecycle, hint_resource,
                 timeout_s=cfg.translation_review.timeout_s,
-                wire_protocol=cfg.translation_review.wire_protocol)
+                wire_protocol=cfg.translation_review.wire_protocol, uses=cfg.translation_review.reasoning)
     burned_provider = None
     if hint_client is not None and cfg.recognition_hints != "off":
         def burned_provider(first_pass):
@@ -463,12 +464,13 @@ def generate_subtitles(
     if cfg.translation_review.semantic_processing.active:
         if not native_source and not retained_canonical:
             raise ValueError("Configured semantic mechanisms require native source ownership")
-        if lifecycle is None or not lifecycle_resources or getattr(lifecycle_resources.get("translation_review"), "adapter", None) != "ninfer_qwen4":
-            raise ValueError("Configured semantic mechanisms require the owned Qwen4 binding")
+        if lifecycle is None or not lifecycle_resources or getattr(lifecycle_resources.get("translation_review"), "adapter", None) not in REASONING_ADAPTERS:
+            raise ValueError("Configured semantic mechanisms require the owned reasoning binding")
     if (cfg.translation_review.profile != "off" and (native_source or retained_canonical or cfg.translation.backend=="specialist")
             and lifecycle is not None and lifecycle_resources and "translation_review" in lifecycle_resources):
         cfg = replace(cfg, translation_review=replace(cfg.translation_review,
-            wire_protocol="ninfer_messages", thinking_budget=2048, reasoning_effort="xhigh",
+            wire_protocol="ninfer_messages", thinking_budget=QUALITY_THINKING_TOKENS,
+            reasoning_effort=QUALITY_EFFORT,
             max_tokens=max(cfg.translation_review.max_tokens,QUALITY_COMPLETION_TOKENS),
             timeout_s=max(cfg.translation_review.timeout_s,QUALITY_TIMEOUT_S)))
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -502,11 +504,12 @@ def generate_subtitles(
             return nullcontext(text_client)
         resource = lifecycle_resources.get("translation_review")
         if resource is None:
-            raise ValueError("Review requires configured Qwen4 resource")
+            raise ValueError("Review requires a configured reasoning resource")
         return managed_text_client(lifecycle, resource,
             timeout_s=cfg.translation_review.timeout_s,
             reasoning_effort=cfg.translation_review.reasoning_effort,
-            wire_protocol=cfg.translation_review.wire_protocol, recover_verified_errors=True)
+            wire_protocol=cfg.translation_review.wire_protocol, recover_verified_errors=True,
+            uses=cfg.translation_review.reasoning)
 
     from nvidia_transcribe import presentation as presentation_mod
     from nvidia_transcribe.presentation import (
@@ -744,10 +747,10 @@ def generate_subtitles(
                 cfg = replace(cfg, translation_review=replace(cfg.translation_review,
                     resource_fingerprint=review_resource.fingerprint()))
             if (lifecycle is None or text_client is not None or review_resource is None
-                    or review_resource.adapter!="ninfer_qwen4" or visual_resource is None
+                    or review_resource.adapter not in REASONING_ADAPTERS or visual_resource is None
                     or visual_resource.fingerprint()!=review_resource.fingerprint()
                     or cfg.translation_review.resource_fingerprint!=review_resource.fingerprint()):
-                raise ValueError("Selected specialist review requires the exact owned Qwen4 binding")
+                raise ValueError("Selected specialist review requires the exact owned reasoning binding")
         raw_utterances = list(contract.get("utterances") or [])
 
         # Preserve the established source projection without a text model.
@@ -787,8 +790,8 @@ def generate_subtitles(
                 if picture_cards._has_video_stream(Path(media_path)):
                     card_resource = lifecycle_resources.get("visual_inspection", lifecycle_resources["translation_review"])
                     with managed_text_client(
-                        lifecycle, card_resource, timeout_s=90.0,
-                        wire_protocol=cfg.translation_review.wire_protocol,
+                        lifecycle, card_resource, timeout_s=cfg.translation_review.timeout_s,
+                        wire_protocol=cfg.translation_review.wire_protocol, uses=cfg.translation_review.reasoning,
                     ) as card_client:
                         card_rec = picture_cards.scan_picture_cards(
                             media_path, client=card_client, output_dir=out_dir, resume=cfg.resume,
@@ -892,7 +895,7 @@ def generate_subtitles(
                         lifecycle=lifecycle, review_resource=review_resource,
                         visual_resource=lifecycle_resources.get("visual_inspection", review_resource),
                         acoustic_resource=asr_resource, review_client=stage_client,
-                        max_frames=cfg.visual_max_frames, visual_thinking_budget=cfg.visual_thinking_budget,
+                        max_frames=cfg.visual_max_frames,
                         presentation_observations=load_presentation(contract,acquire=True),
                         source_track=_effective_track_alignment(contract, recognition_receipt, out_dir))
                 from nvidia_transcribe.review_execution import ReviewProgress

@@ -7,6 +7,7 @@ No destination subtitle or oracle enters an inference request.
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict
 import json
 from pathlib import Path
 import subprocess
@@ -17,6 +18,7 @@ from nvidia_transcribe import source_recovery_runtime as runtime
 from nvidia_transcribe.media import compute_file_sha256
 from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.moss_recording import validate_moss_contract
+from nvidia_transcribe.reasoning_uses import ReasoningUse
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.source_assessment import assess_native_dialogue
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
@@ -142,9 +144,10 @@ def captions(args, recording):
     root = Path(args.output_dir).resolve()
     root.mkdir(parents=True,exist_ok=True)
     marker = root/"caption-inputs.json"
+    visual_controls = ReasoningUse("xhigh",args.visual_thinking_budget,None).controls(answer_tokens=4096)
     binding = {"source_commit":args.expected_commit,"selection_sha256":args.selection_sha256,
         "resource":resource.fingerprint(),"max_frames":args.visual_max_frames,
-        "thinking_budget":args.visual_thinking_budget}
+        "visual_controls":asdict(visual_controls)}
     if marker.exists() and read(marker)!=binding:
         raise ValueError("Caption comparison output binding mismatch")
     write(marker,binding)
@@ -152,7 +155,7 @@ def captions(args, recording):
         client.bind_native_attempt_journal(root/"caption-summary.json")
         provider = ReviewEvidenceProvider(media_path=args.media,contract=recording,lifecycle=manager,
             review_resource=resource,visual_resource=resource,acoustic_resource=None,review_client=client,
-            max_frames=args.visual_max_frames,visual_thinking_budget=args.visual_thinking_budget)
+            max_frames=args.visual_max_frames,visual_controls=visual_controls)
         receipts=[]
         for uid in ids:
             request={"kind":"visual","reference_id":uid,"question":CAPTION_QUESTION,"focus":CAPTION_FOCUS}
@@ -188,7 +191,7 @@ def main():
             for field in ("media","model-resources","output-dir"):
                 cmd.add_argument("--"+field,required=True)
             cmd.add_argument("--visual-max-frames",type=int,default=6)
-            cmd.add_argument("--visual-thinking-budget",type=int,default=1024)
+            cmd.add_argument("--visual-thinking-budget",type=int,default=8192)
             if name=="captions":
                 cmd.add_argument("--selection",required=True)
                 cmd.add_argument("--selection-sha256",required=True)

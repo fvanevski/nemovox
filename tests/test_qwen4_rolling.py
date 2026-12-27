@@ -35,7 +35,7 @@ length_policy = "adaptive"
 request_jsonl = "/tmp/original.jsonl" # keep other settings
 level = "info"
 ''')
-    resource = replace(load_model_resources(environ={}).resolve("translation_review"),
+    resource = replace(load_model_resources(environ={}).resources["qwen4_local"],
                        engine_path=str(binary), checkpoint_path=str(checkpoint),
                        runtime_config_path=str(config), runtime_cwd=str(tmp_path))
     return resource, binary, checkpoint, config
@@ -167,7 +167,9 @@ def test_default_checkpoint_binding_matches_examples():
     root = Path(__file__).resolve().parents[1]
     example = json.loads((root / "configs/model-resources.example.json").read_text())
     toml = tomllib.loads((root / "configs/qwen4-d7-vl.example.toml").read_text())
-    actual = load_model_resources(environ={}).resolve("translation_review")
+    registry = load_model_resources(environ={})
+    assert registry.resolve("translation_review").checkpoint_path == example["resources"]["qwen4_basalt"]["checkpoint_path"]
+    actual = registry.resources["qwen4_local"]
     assert actual.checkpoint_path == example["resources"]["qwen4_local"]["checkpoint_path"]
     assert actual.checkpoint_path == toml["model"]["path"]
 
@@ -295,7 +297,7 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
     def check_owner(*args):
         if outcome == "pipeline_ownership_failure" and state["post_completed"]:
             raise ValueError("selected_listener_not_owned")
-    monkeypatch.setattr(specialist_runtime, "_assert_ninfer_owner", check_owner)
+    monkeypatch.setattr(specialist_runtime, "_assert_reasoning_owner", check_owner)
     from nvidia_transcribe import owned_model_unit
     monkeypatch.setattr(owned_model_unit, "verify_listeners", lambda *args: None)
     monkeypatch.setattr(ninfer_messages_client, "NInferMessagesTextClient", FakeClient)

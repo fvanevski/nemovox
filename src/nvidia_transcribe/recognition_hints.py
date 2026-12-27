@@ -47,7 +47,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Callable
 
-from nvidia_transcribe import series_glossary, source_track
+from nvidia_transcribe import reasoning_uses, series_glossary, source_track
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent
 from nvidia_transcribe.recording_context import digest
 
 SCHEMA = "nemovox-recognition-hints/v1"
@@ -457,8 +458,7 @@ MIN_CANDIDATE_EVENTS = 3
 MAX_CANDIDATES = 12
 CONTEXT_CHARS = 12000
 PROPOSAL_NAME = "recognition-hints.proposal.json"
-PROPOSAL_CONTROLS = {"max_tokens": 8192, "temperature": 0.0, "reasoning_effort": "low",
-                     "thinking_budget": 2048, "strict_reasoning_effort": True, "stop_on_whitespace_loop": True}
+USE = "recognition_names"
 PROPOSE = (
     "You check a speech-recognition transcript for personal names, place names or coined terms "
     "that the recognizer wrote with ordinary characters which only sound the same. Each candidate "
@@ -647,7 +647,11 @@ def propose(utterances, language: str, client, checkpoint: Path) -> tuple[list, 
     if not candidates:
         return [], {"status": "no_candidates"}
     request = proposal_request(candidates, utterances, language)
-    binding = digest({**request, "controls": PROPOSAL_CONTROLS})
+    selected = reasoning_uses.controls_for(client, USE)
+    client = reasoning_uses.for_use(client, USE)
+    controls = {"max_tokens": selected.max_tokens, "temperature": 0.0, **selected.wire(include_retry=False),
+                "stop_on_whitespace_loop": True}
+    binding = digest({**request, "controls": controls, "runtime": getattr(client, "execution_fingerprint", None)})
     state = json.loads(checkpoint.read_text(encoding="utf-8")) if checkpoint.exists() else {}
     if state and state.get("status") != "received":
         # An unresolved or failed attempt is never replayed; this optional tier
@@ -667,7 +671,10 @@ def propose(utterances, language: str, client, checkpoint: Path) -> tuple[list, 
         try:
             response = client.complete(messages=request["messages"],
                                        response_format={"type": "json_schema", "schema": request["schema"]},
-                                       **PROPOSAL_CONTROLS)
+                                       **controls)
+        except RequestNotSent:
+            checkpoint.unlink()  # nothing reached the model: no attempt to remember
+            raise
         except Exception as exc:
             _write(checkpoint, {**state, "status": "failed", "error": type(exc).__name__})
             raise
@@ -719,6 +726,8 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
         from nvidia_transcribe.burned_caption_reader import ORIGIN as BURNED_ORIGIN, burned_caption_cues
         try:
             burned = burned_caption_provider(first_pass)
+        except RequestNotSent:
+            raise  # a setting the model does not have, not a failed tier
         except Exception as exc:  # optional tier: detection or reader failure falls back cleanly
             burned = None
             result["tiers"]["burned_captions"] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"[:300]}
@@ -756,6 +765,8 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
     if proposer is not None:
         try:
             found, info = proposer(rows)
+        except RequestNotSent:
+            raise
         except Exception as exc:  # optional tier: acquisition, transport or response failure
             found, info = [], {"status": "failed", "error": f"{type(exc).__name__}: {exc}"[:300]}
         result["tiers"]["reasoning_proposal"] = info

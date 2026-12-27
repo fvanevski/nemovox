@@ -3,6 +3,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
+from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError
+from nvidia_transcribe.reasoning_uses import BUILT_IN, ReasoningUses
+from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 from nvidia_transcribe.visual_addressee import (
     observe_visual_addressees,
     select_addressee_candidates,
@@ -54,11 +59,15 @@ def test_select_addressee_candidates_respects_max_checks_and_priority() -> None:
 
 
 class _StubClient:
-    def __init__(self, responses: list[dict | Exception], *, reasoning_effort: str | None = "medium") -> None:
+    def __init__(self, responses: list[dict | Exception], *, uses: ReasoningUses = BUILT_IN) -> None:
         self._responses = list(responses)
-        self.reasoning_effort = reasoning_effort
+        self.reasoning_uses = uses
         self.execution_fingerprint = "stub-qwen4-fp"
         self.calls: list[dict] = []
+
+    def for_use(self, name):
+        assert name == "visual_addressee"
+        return self
 
     def complete(self, **kwargs):
         self.calls.append(kwargs)
@@ -89,7 +98,7 @@ def test_observe_visual_addressees_gate_abstention_checkpoint_and_masking(tmp_pa
         {"visible_people_gender": "multiple_mixed", "is_single_addressee_visually_grounded": False, "addressee_gender": "male"},
         # u3: transient error -> MUST fail soft without raising
         RuntimeError("transient error"),
-    ], reasoning_effort="medium")
+    ])
 
     def fake_extract(media, s, e, out_dir, uid):
         return [b"\xff\xd8\xff\xe0fakejpeg"]
@@ -112,10 +121,10 @@ def test_observe_visual_addressees_gate_abstention_checkpoint_and_masking(tmp_pa
     assert summary["failed"] == 1
     assert summary["status"] == "completed_with_errors"
 
-    # Verify target line is masked in prompt and thinking envelope matches reasoning_effort="medium"
+    # Verify target line is masked in prompt and the request has the built-in settings
     first_call = client.calls[0]
-    assert first_call["thinking_budget"] == 1024
-    assert first_call["max_tokens"] == 3072
+    assert first_call["thinking_budget"] == 8192 and first_call["reasoning_effort"] == "high"
+    assert first_call["max_tokens"] == 12288
     user_text = first_call["messages"][1]["content"][-1]["text"]
     assert "客人，有急信" not in user_text
     assert "[TARGET LINE" in user_text
@@ -124,7 +133,7 @@ def test_observe_visual_addressees_gate_abstention_checkpoint_and_masking(tmp_pa
     # Resume reuses u1 and u2 from checkpoint and only retries u3
     client2 = _StubClient([
         {"visible_people_gender": "single_male", "is_single_addressee_visually_grounded": True, "addressee_gender": "male"},
-    ], reasoning_effort="medium")
+    ])
     admitted2, summary2 = observe_visual_addressees(
         utts,
         media_path=fake_media,
@@ -141,13 +150,13 @@ def test_observe_visual_addressees_gate_abstention_checkpoint_and_masking(tmp_pa
     assert summary2["status"] == "completed"
 
 
-def test_observe_visual_addressees_no_thinking_effort_uses_zero_budget(tmp_path: Path) -> None:
+def test_observe_visual_addressees_configured_without_thinking(tmp_path: Path) -> None:
     utts = [_utt("u1", "客人，有急信", "Sir, an urgent message.")]
     fake_media = tmp_path / "ep.mkv"
     fake_media.write_bytes(b"fake")
     client = _StubClient([
         {"visible_people_gender": "single_female", "is_single_addressee_visually_grounded": True, "addressee_gender": "female"},
-    ], reasoning_effort=None)
+    ], uses=ReasoningUses.from_mapping({"visual_addressee": {"effort": "none", "max_tokens": 256}}, {}))
 
     admitted, summary = observe_visual_addressees(
         utts,
@@ -159,3 +168,17 @@ def test_observe_visual_addressees_no_thinking_effort_uses_zero_budget(tmp_path:
     assert client.calls[0]["thinking_budget"] == 0
     assert client.calls[0]["max_tokens"] == 256
     assert summary["status"] == "completed"
+
+
+@pytest.mark.parametrize("error,calls", [
+    (ResourceLifecycleError("service_start_failed"), 1),       # the model cannot serve: not started per line
+    (VerifiedNativeError({"error_code": "settled"}), 2),       # one settled failure: the next line is still asked
+])
+def test_an_unavailable_model_is_not_started_again_per_line(tmp_path: Path, error, calls) -> None:
+    media = tmp_path / "ep.mkv"
+    media.write_bytes(b"fake")
+    client = _StubClient([error, error])
+    _, summary = observe_visual_addressees(
+        [_utt("u1", "客人，有急信", "Sir, an urgent message."), _utt("u2", "客人，请进", "Sir, come in.", 40., 42.)],
+        media_path=media, client=client, frame_extractor=lambda *a: [b"\xff\xd8\xff\xe0fake"])
+    assert len(client.calls) == calls and summary["status"] == "completed_with_errors"

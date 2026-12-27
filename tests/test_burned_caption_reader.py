@@ -18,7 +18,8 @@ from nvidia_transcribe.burned_caption_reader import (
     burned_caption_cues,
     read_burned_captions,
 )
-from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent, VerifiedNativeError
+from nvidia_transcribe.reasoning_uses import ReasoningUses
 
 
 def _make_crop(root: Path, name: str, *, pattern: int = 0) -> tuple[str, str]:
@@ -221,6 +222,30 @@ def test_failed_request_loses_only_its_own_captions(tmp_path: Path):
     assert by_id["c00001"]["reading"]["status"] == "admitted"
     assert by_id["c00002"]["reading"]["status"] == "failed"
     assert by_id["c00003"]["reading"]["status"] == "admitted"
+
+def test_changed_answer_limit_is_not_served_from_the_checkpoint(tmp_path: Path):
+    segs = _make_segments(tmp_path, [("c00001", 5, 10, 0, "g1")])
+    answers = {"c00001": {"text": "第一句", "kind": "dialogue", "language": "zh"}}
+    def read(limit):
+        client = _StubClient(answers)
+        client.reasoning_uses = ReasoningUses.from_mapping({"burned_captions": {"max_tokens": limit}}, {})
+        client.for_use = lambda name: client
+        read_burned_captions(client=client, media_sha256="c" * 64, source_language="zh", detection=_detection(),
+                             segments=segs, crop_root=tmp_path, checkpoint_path=tmp_path / "ckpt.json")
+        return len(client.calls)
+    assert [read(256), read(256), read(4096)] == [1, 0, 1]
+
+
+def test_a_request_that_was_never_sent_leaves_no_attempt(tmp_path: Path):
+    segs = _make_segments(tmp_path, [("c00001", 5, 10, 0, "g1")])
+    answers = {"c00001": {"text": "第一句", "kind": "dialogue", "language": "zh"}}
+    args = dict(media_sha256="c" * 64, source_language="zh", detection=_detection(), segments=segs,
+                crop_root=tmp_path, checkpoint_path=tmp_path / "ckpt.json")
+    with pytest.raises(RequestNotSent):
+        read_burned_captions(client=_StubClient(answers, fail_on={0: RequestNotSent("refused")}), **args)
+    fixed = _StubClient(answers, model_binding="other-settings")
+    assert read_burned_captions(client=fixed, **args)["admitted_dialogue_count"] == 1
+
 
 def test_unknown_request_loses_only_its_own_captions_and_never_replays_on_resume(tmp_path: Path):
     segs = _make_segments(tmp_path, [
@@ -498,3 +523,23 @@ def test_extract_band_runs_segments_changing_captions():
     assert segs[0][0]["start_s"] == 0.4 and segs[0][0]["end_s"] == 1.2
     assert segs[1][0]["start_s"] == 1.6 and segs[1][0]["end_s"] == 2.4
     assert segs[0][1].size > 0 and segs[1][1].size > 0
+
+
+def test_a_refused_language_probe_stops_instead_of_dropping_the_captions(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from nvidia_transcribe import burned_caption_detection, burned_caption_reader
+    media = tmp_path / "ep.mkv"
+    media.write_bytes(b"x")
+    png = cv2.imencode(".png", np.zeros((540, 960), np.uint8))[1].tobytes()
+    monkeypatch.setattr(burned_caption_reader.subprocess, "check_output", lambda *a, **k: png)
+    monkeypatch.setattr(burned_caption_detection, "sample_video_for_detection", lambda *a, **k: [])
+    def detect(samples, *, source_language, language_probe=None):
+        if language_probe is not None:
+            language_probe({"box": [0, .8, 1, .9]}, [{"time_s": 1.0}])
+        return {"decision": "unknown", "reason": "recurring_band_unverified_language"}
+    monkeypatch.setattr(burned_caption_detection, "detect_burned_captions_from_samples", detect)
+    client = _StubClient({}, fail_on={0: RequestNotSent("refused")})
+    with pytest.raises(RequestNotSent):
+        burned_caption_reader.acquire_burned_captions(media, output_dir=tmp_path, language="zh", duration_s=10,
+                                                      text_client=lambda: nullcontext(client))
+    assert len(client.calls) == 1

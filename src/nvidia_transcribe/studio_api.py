@@ -1451,6 +1451,7 @@ def create_app(config: StudioConfig | None = None) -> FastAPI:
                         registry.resolve(role, require_local_paths=True)
                     if request.options.translation_review != "off":
                         registry.resolve("translation_review", require_local_paths=True)
+                        registry.check_reasoning_installed()
                 except (ValueError, OSError) as exc:
                     raise HTTPException(422, f"Dedicated translation unavailable: {exc}") from exc
         return runner.submit(request, source)

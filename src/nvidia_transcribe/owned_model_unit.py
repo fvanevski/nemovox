@@ -90,9 +90,11 @@ def restored(before):
 class OwnedUnit:
     def __init__(self,root,kind,argv,cwd,*,runtime_max_s=18000,journal=None,baseline=None,port=None):
         self.root=Path(root);self.argv=list(argv);self.cwd=str(cwd)
-        require(kind in {"hy","plamo","qwen4"},"selected_unit_kind")
-        require((kind=="qwen4" and type(port) is int and port==QWEN4_PORT)
-                or (kind!="qwen4" and port is None),"selected_unit_port")
+        require(kind in {"hy","plamo","qwen4","basalt"},"selected_unit_kind")
+        # The owned reasoning runtimes share one loopback port and never coexist.
+        serves=kind in {"qwen4","basalt"}
+        require((serves and type(port) is int and port==QWEN4_PORT)
+                or (not serves and port is None),"selected_unit_port")
         self.port=port
         self.unit=f"nemovox-{kind}-{uuid.uuid4().hex}.service"
         self.description="Nemovox owned "+self.unit
@@ -242,7 +244,7 @@ def recover_selected(journal):
     u.unit=doc["unit"];u.description=doc["description"];u.argv=doc["argv"];u.cwd=doc["cwd"]
     u.group=doc["group"];u.invocation=doc["invocation"];u.submitted=True;u.journal=path
     if doc["schema"]=="nemovox-selected-unit/v2":
-        require(u.unit.startswith("nemovox-qwen4-") and type(doc.get("port")) is int
+        require(u.unit.startswith(("nemovox-qwen4-","nemovox-basalt-")) and type(doc.get("port")) is int
                 and doc["port"]==QWEN4_PORT,"selected_journal_port")
         port=doc["port"]
     else:

@@ -7,11 +7,12 @@ source/request/control binding. No experiment runner is a runtime dependency.
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import asdict
 import json
 
-from nvidia_transcribe import connected_units
+from nvidia_transcribe import connected_units, reasoning_uses
 from nvidia_transcribe.recording_context import digest
-from nvidia_transcribe.semantic_processing import unique_object
+from nvidia_transcribe.semantic_processing import StageInference, unique_object
 
 SCHEMA = "nemovox-source-interpretation/v1"
 _MAX_TEXT = 2000
@@ -199,6 +200,9 @@ def _execute(client, progress, state, view, stage, controls, hypotheses, execute
     schema = stage_schema(view["owned_keys"], stage)
     stages = state.setdefault("interpretation_stages", {})
     fresh = stage not in stages
+    if progress is None and not fresh and stages[stage].get("controls") is not None:
+        # Offline checks use the settings the answer was made with.
+        controls = StageInference(**stages[stage]["controls"])
 
     def attempt(slot, label, wire_messages, *, recovery=False):
         kwargs = {"max_tokens": controls.max_tokens, "temperature": 0.0,
@@ -220,10 +224,10 @@ def _execute(client, progress, state, view, stage, controls, hypotheses, execute
         # downstream proposals; an unknown/pending transport is not retried.
         _require(state.get("entries") is None and not state.get("proposal_request_sha256"),
                  "Missing retained interpretation stage for existing proposal")
-        slot.update(binding=binding, status="pending")
+        slot.update(binding=binding, status="pending", controls=asdict(controls))
         progress.save()
         try:
-            response = client.complete(messages=wire_messages, **kwargs)
+            response = reasoning_uses.for_use(client, stage).complete(messages=wire_messages, **kwargs)
         except Exception as exc:
             ref = progress.request(state, label, wire_messages, schema,
                                    {"transport_error": {"type": type(exc).__name__}})
@@ -280,8 +284,9 @@ def interpret_batch(client, progress, state, view, config, *, executed=None, con
     # Caller owns this list so completed attempts survive a parse failure.
     if executed is None:
         executed = []
+    uses = reasoning_uses.uses_of(client)
     hypotheses, href = _execute(client, progress, state, view, "interpretation",
-                                config.interpretation_controls(), None, executed)
+                                config.interpretation_controls(uses), None, executed)
     decisions = None
     aref = None
     needs_adjudication = (not conditional_adjudication or any(
@@ -290,7 +295,7 @@ def interpret_batch(client, progress, state, view, config, *, executed=None, con
         raise ValueError("Unexpected retained automatic adjudication")
     if config.adjudication == "source_supported" and needs_adjudication:
         decisions, aref = _execute(client, progress, state, view, "adjudication",
-                                   config.adjudication_controls(), hypotheses, executed)
+                                   config.adjudication_controls(uses), hypotheses, executed)
     rows = {row["id"]: row for row in view["source_rows"]}
     result = {}
     for key, owner in view["owned_keys"].items():

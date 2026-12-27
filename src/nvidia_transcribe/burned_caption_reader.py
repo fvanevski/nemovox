@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections import Counter
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import hashlib
 import json
 import math
@@ -35,14 +35,14 @@ from nvidia_transcribe.burned_caption_detection import (
     matches_language_script,
     non_dialogue_literal,
 )
-from nvidia_transcribe import source_track
+from nvidia_transcribe import reasoning_uses, source_track
 from nvidia_transcribe.media import compute_file_sha256
-from nvidia_transcribe.ninfer_messages_client import VerifiedNativeError, image_content_block
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent, VerifiedNativeError, image_content_block
 from nvidia_transcribe.recording_context import digest
-from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.semantic_processing import unique_object
 
 READER_SCHEMA = "nemovox-burned-caption-reader/v1"
+USE = "burned_captions"
 CHECKPOINT_SCHEMA = "nemovox-burned-caption-reader-checkpoint/v1"
 TEXT_POLICY = "burned-caption-text/v2"
 ORIGIN = "burned_in_caption"
@@ -353,10 +353,16 @@ def pack_caption_sheet(segments: Sequence[dict[str, Any]], crop_root: Path) -> b
     return encoded.tobytes()
 
 
+def sheet_controls(client: Any, rows: int):
+    """The configured settings for one sheet; the answer holds one row per image."""
+    return reasoning_uses.controls_for(client, USE, answer_tokens=128 + 160 * rows)
+
+
 def caption_sheet_request(
     segments: Sequence[dict[str, Any]],
     sheet_png: bytes,
     source_language: str,
+    controls,
 ) -> dict[str, Any]:
     ids = [seg["id"] for seg in segments]
     fields = {
@@ -391,9 +397,9 @@ def caption_sheet_request(
             {"role": "system", "content": SHEET_PROMPT},
             {"role": "user", "content": content},
         ],
-        "max_tokens": 128 + 160 * len(ids),
+        "max_tokens": controls.max_tokens,
         "temperature": 0.0,
-        "thinking_budget": 0,
+        **controls.wire(include_retry=False),
         "response_format": {"type": "json_schema", "schema": schema},
     }
 
@@ -436,6 +442,7 @@ def _reader_binding(
     pack_size: int,
     max_requests: int,
     model_binding: Any,
+    controls: dict[str, Any],
 ) -> str:
     seg_identity = [
         {
@@ -457,6 +464,7 @@ def _reader_binding(
         "max_requests": max_requests,
         "prompt": SHEET_PROMPT,
         "model_binding": model_binding,
+        "controls": controls,
     })
 
 
@@ -603,6 +611,7 @@ def read_burned_captions(
     lang = language_code(source_language)
     crop_dir = Path(crop_root)
     ckpt = Path(checkpoint_path)
+    client = reasoning_uses.for_use(client, USE)
     model_binding = (
         getattr(client, "execution_fingerprint", None)
         or getattr(client, "execution_receipt", None)
@@ -616,6 +625,7 @@ def read_burned_captions(
         pack_size=pack_size,
         max_requests=max_requests,
         model_binding=model_binding,
+        controls=asdict(sheet_controls(client, pack_size)),
     )
 
     batches = [list(segments[i:i + pack_size]) for i in range(0, len(segments), pack_size)]
@@ -684,7 +694,7 @@ def read_burned_captions(
 
         sheet_png = pack_caption_sheet(batch_segs, crop_dir)
         sheet_sha = _bytes_sha256(sheet_png)
-        req = caption_sheet_request(batch_segs, sheet_png, lang)
+        req = caption_sheet_request(batch_segs, sheet_png, lang, sheet_controls(client, len(batch_segs)))
         pending_entry = {
             "status": "pending",
             "ids": [s["id"] for s in batch_segs],
@@ -695,6 +705,11 @@ def read_burned_captions(
 
         try:
             response = complete_fn(**req)
+        except RequestNotSent:
+            # Nothing reached the model, so there is no attempt to remember.
+            del state["batches"][str(batch_idx)]
+            _write_atomic(ckpt, state)
+            raise
         except VerifiedNativeError as exc:
             physical_requests += 1
             failed_batches += 1
@@ -874,47 +889,6 @@ def read_burned_captions(
     }
 
 
-def run_owned_caption_reader(
-    *,
-    resource: Any,
-    media_sha256: str,
-    source_language: str,
-    detection: dict[str, Any],
-    segments: Sequence[dict[str, Any]],
-    crop_root: Path | str,
-    checkpoint_path: Path | str,
-    pack_size: int = DEFAULT_PACK_SIZE,
-    max_requests: int = DEFAULT_MAX_REQUESTS,
-    resume: bool = True,
-    fps: int = DEFAULT_FPS,
-    timeout_s: float = 90.0,
-    utterances: Sequence[dict[str, Any]] | None = None,
-    ad_intervals: Sequence[tuple[float, float]] | None = None,
-) -> dict[str, Any]:
-    """Acquire the owned Qwen4 visual resource once, read captions, and release."""
-    lifecycle = ModelLifecycle()
-    with managed_text_client(lifecycle, resource, timeout_s=timeout_s) as client:
-        if getattr(client, "execution_receipt", None) is None:
-            raise ValueError("Caption reader requires the owned Qwen4 native execution identity")
-        result = read_burned_captions(
-            client=client,
-            media_sha256=media_sha256,
-            source_language=source_language,
-            detection=detection,
-            segments=segments,
-            crop_root=crop_root,
-            checkpoint_path=checkpoint_path,
-            pack_size=pack_size,
-            max_requests=max_requests,
-            resume=resume,
-            fps=fps,
-            utterances=utterances,
-            ad_intervals=ad_intervals,
-        )
-    result["lifecycle"] = lifecycle.selected_stages
-    return result
-
-
 def burned_caption_cues(reader_result: dict[str, Any], *, pending: bool = False) -> list[dict[str, Any]]:
     """Convert readings to admitted cues or private acoustic-search candidates.
 
@@ -1008,7 +982,8 @@ def acquire_burned_captions(
         return None
 
     # Acquire the owned Qwen4 resource once for both bounded language probing and reading.
-    with text_client() as client:
+    with text_client() as stage_client:
+        client = reasoning_uses.for_use(stage_client, USE)
         bind_journal = getattr(client, "bind_native_attempt_journal", None)
         if callable(bind_journal):
             bind_journal(ckpt_path)
@@ -1047,10 +1022,12 @@ def acquire_burned_captions(
             if not probe_segs:
                 return []
             sheet = pack_caption_sheet(probe_segs, probe_dir)
-            req = caption_sheet_request(probe_segs, sheet, language)
+            req = caption_sheet_request(probe_segs, sheet, language, sheet_controls(client, len(probe_segs)))
             complete_fn = getattr(client, "complete_without_recovery", None) or client.complete
             try:
                 resp = complete_fn(**req)
+            except RequestNotSent:
+                raise
             except Exception:
                 return []
             decoded = decode_sheet_readings(resp, probe_segs)

@@ -9,6 +9,7 @@ import wave
 
 import pytest
 
+from nvidia_transcribe.reasoning_uses import BUILT_IN
 from nvidia_transcribe import (
     moss_generation_control,
     moss_recording,
@@ -382,6 +383,7 @@ def test_burned_caption_handoff_reaches_review_delivery_and_resume(tmp_path, mon
     bindings.update(specialist_resources())
     monkeypatch.setattr(cli, "load_model_resources", lambda _: SimpleNamespace(
         roles=bindings, resolve=lambda role, **_: bindings[role],
+        reasoning=BUILT_IN, check_reasoning_installed=lambda: None,
     ))
     monkeypatch.setattr(cli, "ModelLifecycle", lambda: lifecycle)
     monkeypatch.setattr(presentation, "observe_media", lambda *_a, **_k: None)

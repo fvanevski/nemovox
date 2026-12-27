@@ -24,6 +24,7 @@ from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.moss_recording import validate_moss_contract
 from nvidia_transcribe.presentation import admit_observations
 from nvidia_transcribe.refinement import load_glossary
+from nvidia_transcribe.reasoning_uses import ReasoningUse
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA
@@ -230,7 +231,7 @@ def run(args):
         raise ValueError("Wrong native semantic prompt version")
     expected_schema={"reference":"native-review-progress/v1",
                      "matched-baseline":"native-review-progress/v3",
-                     "candidate":"native-review-progress/v6"}[args.policy]
+                     "candidate":"native-review-progress/v7"}[args.policy]
     if REVIEW_SCHEMA!=expected_schema:
         raise ValueError("Wrong evaluation review policy")
     subprocess.run(["git","-C",str(root),"diff","--quiet","HEAD","--"],check=True)
@@ -294,7 +295,7 @@ def run(args):
         provider=ReviewEvidenceProvider(media_path=args.media,contract=baseline,lifecycle=manager,
             review_resource=review,visual_resource=visual,acoustic_resource=acoustic,
             review_client=client,max_frames=control["visual_max_frames"],
-            visual_thinking_budget=control["visual_thinking_budget"],
+            visual_controls=ReasoningUse("xhigh",control["visual_thinking_budget"],None).controls(answer_tokens=4096),
             **({"presentation_observations":observations} if args.policy!="reference" else {}))
         result,summary=review_translated_utterances(rows,source_language=baseline["source_language"],
             config=cfg,glossary=gl,text_client=client,checkpoint_path=out/"translation-review.checkpoint.json",
@@ -388,144 +389,6 @@ def replay_comparisons_public(args):
     return 0
 
 
-def prepare_supplement_replay(checkpoint, request_sha256):
-    """Authenticate a historical native exhaustion; construct only its alternate geometry."""
-    doc = read(checkpoint)
-    if doc.get("schema") != REVIEW_SCHEMA:
-        raise ValueError("Expected native review progress")
-    matches = []
-    for batch_key, wrapped in doc["records"].items():
-        record = wrapped["record"]
-        if digest(record) != wrapped["sha256"] or record["base_sha256"] != batch_key:
-            raise ValueError("Review progress digest mismatch")
-        if request_sha256 in record["requests"]:
-            matches.append(record)
-    if len(matches) != 1:
-        raise ValueError("Expected exactly one matching historical request")
-    record = matches[0]
-    request = record["requests"][request_sha256]
-    if digest(request) != request_sha256 or request["stage"] != "evidence_proposal":
-        raise ValueError("Expected authenticated initial supplementary request")
-    original = {"choices": request["response"], "_client_request_diagnostics": request["diagnostics"]}
-    if request.get("transport_error") or not translation_review._native_output_exhausted(original):
-        raise ValueError("Expected genuine native output exhaustion")
-    payload = json.loads(request["messages"][-1]["content"])
-    targets = payload["target_utterances"]
-    ids = [t["utterance_id"] for t in targets]
-    receipts = payload["supplementary_observations"]
-    choices = {t["utterance_id"]: sorted(translation_review._available_captions(t, receipts))
-               for t in targets}
-    if (not ids or len(set(ids)) != len(ids)
-            or not set(ids) <= set(record.get("entries") or {})
-            or "response_keys" in payload or choices != payload["admissible_caption_ids"]
-            or not any(r.get("status") == "observed" for r in receipts)):
-        raise ValueError("Historical supplementary ownership or evidence mismatch")
-    messages, schema, aliases = translation_review._keyed_supplement_request(
-        request["messages"], request["schema"], ids, choices, output_exhausted=True)
-    return request, targets, receipts, messages, schema, aliases
-
-
-def admit_replay_runtime(report, resource, client):
-    """Bind diagnostic replay to the observed installation, not just its registry locator."""
-    observed = report.get("observed_review_runtime") or {}
-    if (observed.get("binding") != resource.fingerprint()
-            or observed.get("identity") != report.get("resource_fingerprint")
-            or client.execution_fingerprint != observed.get("identity")):
-        raise ValueError("Historical review runtime mismatch")
-
-
-def replay_supplement(args):
-    """One private alternate request; no production progress or evidence mutation."""
-    root = Path(args.source_root).resolve()
-    if not Path(translation_review.__file__).resolve().is_relative_to(root / "src"):
-        raise ValueError("Wrong review implementation imported")
-    current = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
-    if current != args.expected_commit:
-        raise ValueError("Wrong replay source commit")
-    subprocess.run(["git", "-C", str(root), "diff", "--quiet", "HEAD", "--"], check=True)
-    out = Path(args.output)
-    if out.exists():
-        raise ValueError("Replay output already exists")
-    verify(args.checkpoint, args.checkpoint_sha256)
-    verify(args.contract, args.contract_sha256)
-    request, targets, receipts, messages, schema, aliases = prepare_supplement_replay(
-        args.checkpoint, args.request_sha256)
-    contract = read(args.contract)
-    admit_baseline_contract(contract)
-    rows = {connected_units.uid(r): r for r in contract["utterances"]}
-    payload = json.loads(request["messages"][-1]["content"])
-    rc = payload.get("recording_context") or {}
-    cols = rc.get("columns") or []
-    mt_col = cols.index("provisional_english") if "provisional_english" in cols else None
-    rc_mt = ({d[0]: d[mt_col] for d in (rc.get("dialogue") or [])
-              if isinstance(d, list) and len(d) > mt_col}
-             if mt_col is not None else {})
-    validation_targets = []
-    for t in targets:
-        row = rows[t["utterance_id"]]
-        target_mt = t.get("machine_translation", rc_mt.get(t["utterance_id"]))
-        if (row["source_text"] != t["source_text"]
-                or row["machine_translated_text"] != target_mt):
-            raise ValueError("Historical target source/MT mismatch")
-        validation_targets.append({**t, "machine_translation": target_mt})
-    report = contract["translation_review"]
-    settings = report["review_policy"]
-    review = load_model_resources(args.model_resources).resolve(
-        "translation_review", resource_name=args.review_resource)
-    diagnostics = request["diagnostics"]
-    attempts = diagnostics["completion_attempts"]
-    max_tokens = settings["max_tokens"]
-    if (settings["wire_protocol"] != "ninfer_messages"
-            or diagnostics["thinking_budget_sent"] != settings["thinking_budget"]
-            or diagnostics["reasoning_effort_sent"] != settings["reasoning_effort"]
-            or not attempts or attempts[0]["max_tokens"] != max_tokens
-            or attempts[-1]["max_tokens"] != max(max_tokens, translation_review.QUALITY_RETRY_TOKENS)):
-        raise ValueError("Historical request settings mismatch")
-    manager = ModelLifecycle()
-    with managed_text_client(manager, review, timeout_s=600.,
-                             reasoning_effort=settings["reasoning_effort"],
-                             wire_protocol=settings["wire_protocol"]) as client:
-        admit_replay_runtime(report, review, client)
-        client.bind_native_attempt_journal(out)
-        response = client.complete(messages=messages, max_tokens=max_tokens,
-            temperature=settings["temperature"], thinking_budget=settings["thinking_budget"],
-            reasoning_effort=settings["reasoning_effort"], strict_reasoning_effort=True,
-            response_format={"type": "json_schema", "schema": schema},
-            **({"retry_max_tokens": translation_review.QUALITY_RETRY_TOKENS}
-               if max_tokens < translation_review.QUALITY_RETRY_TOKENS else {}))
-    error = None
-    validated = {}
-    try:
-        if (response.get("choices") or [{}])[0].get("finish_reason") != "stop":
-            raise translation_review.ProposalDecisionError("incomplete_supplemented_proposal")
-        validated = translation_review._native_proposals(response, validation_targets, aliases, supplemented=True)
-        for t in validation_targets:
-            translation_review._caption_references(validated[t["utterance_id"]], t, receipts)
-    except translation_review.ProposalDecisionError as exc:
-        error = str(exc)
-        validated = {}
-    projection = json.loads(messages[-1]["content"])
-    recording = projection.pop("recording_context", None)
-    result = {"schema": "nemovox-private-supplement-replay/v1",
-              "source_commit": current, "native_policy": translation_review._NATIVE_PROMPT_VERSION,
-              "checkpoint_sha256": args.checkpoint_sha256, "contract_sha256": args.contract_sha256,
-              "original_request_sha256": args.request_sha256,
-              "original_response_sha256": digest(request["response"]),
-              "review_resource": review.fingerprint(), "settings": settings,
-              "alternate_messages_sha256": digest(messages), "alternate_schema_sha256": digest(schema),
-              "system_prompt": messages[0]["content"], "schema_projection": schema,
-              "recording_context_sha256": digest(recording), "payload_projection": projection,
-              "response": response.get("choices", []),
-              "response_sha256": digest(response.get("choices", [])),
-              "diagnostics": response.get("_client_request_diagnostics", {}),
-              "validation_error": error, "validated_proposals": validated,
-              "production_admission": False, "comparison_executed": False}
-    verify(args.checkpoint, args.checkpoint_sha256)
-    verify(args.contract, args.contract_sha256)
-    write(out, result)
-    return 1 if error else 0
-
-
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="command",required=True)
@@ -573,16 +436,9 @@ def main(argv=None):
         assessment.add_argument("--"+name, required=True)
     bundle=sub.add_parser("verify-foundation", help="Verify a private evidence bundle byte inventory")
     bundle.add_argument("--bundle", required=True)
-    p=sub.add_parser("replay-supplement", help="Execute one alternate geometry for an authenticated historical exhaustion")
-    for name in ("checkpoint", "checkpoint-sha256", "request-sha256", "contract",
-                 "contract-sha256", "source-root", "expected-commit", "model-resources", "output"):
-        p.add_argument("--"+name, required=True)
-    p.add_argument("--review-resource")
     args=parser.parse_args(argv)
     if args.command=="audit":
         return audit_public(args)
-    if args.command=="replay-supplement":
-        return replay_supplement(args)
     if args.command=="replay-comparisons":
         return replay_comparisons_public(args)
     if args.command=="export-foundation":

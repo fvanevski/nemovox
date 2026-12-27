@@ -336,3 +336,22 @@ def test_u1_handles_non_stop_finish_reason_non_partial_batch_transport_chain_and
     # Deferred utterance using required_verdict_ids (no missing_verdict_ids) still populates failure_chain!
     assert len(diag["deferred_utterances"]) == 1
     assert len(diag["deferred_utterances"][0]["failure_chain"]) >= 1
+
+
+def test_derived_summary_is_reported_as_normalized_not_silently_admitted():
+    alternate, aliases, schema = _make_comparison_request(["u-a", "u-b"])
+    findings = [{"dimension": "meaning", "materiality": "consequential", "criterion": "accuracy",
+                 "source_basis": "source", "original": "deficient", "proposal": "supported"}]
+    written = _valid_candidate_decision(findings=findings)
+    hollow = {**_valid_candidate_decision(findings=findings), "reason": "placeholder"}
+    hollow["owned_meaning"] = {"original": {"status": "deficient", "basis": "Drops the negation."},
+                               "proposal": {"status": "supported", "basis": "Restores the negation."}}
+    ckpt = {"schema": rx.SCHEMA, "records": {"b": {"record": {"entries": {}, "requests": {"r": {
+        "stage": "comparison", "messages": alternate, "schema": schema, "transport_error": None,
+        "response": [{"finish_reason": "stop", "message": {"content": json.dumps(
+            {"decisions": {"d01": written, "d02": hollow}})}}],
+        "diagnostics": {"completion_attempts": [{"stop_reason": "end_turn", "output_tokens": 9,
+                                                 "max_tokens": 24576}]}}}}}}}
+    items = rx.reconstruct_comparative_outcomes(ckpt)["requests"][0]["items"]
+    assert "normalized" not in items["d01"]
+    assert items["d02"]["status"] == "admitted" and items["d02"]["normalized"] == "reason_from_bases"

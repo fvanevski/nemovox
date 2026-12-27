@@ -112,31 +112,72 @@ def _bounded_text(value, maximum, *, empty=False):
     return isinstance(value,str) and len(value)<=maximum and (empty or bool(value.strip()))
 
 
-def structured_term_shape(term):
-    """Validate the required generation shape, not semantic reference links.
+TERM_LIMITS = {"source":80,"english":100}
+SENSE_LIMITS = {"sense":300,"referent":120,"basis":300,"source_alternative":80}
+TERM_LIMIT_GUIDANCE = (
+    "Keep each discourse term within these character limits: source 80, english 100, sense 300, "
+    "referent 120, basis 300, source_alternative 80. Longer or incomplete entries are discarded. ")
 
-    A complete advisory with an unsupported link is not malformed English
-    or an invalid caption citation. Its evidence admission is independent.
+
+def structured_term_defect(term):
+    """Name the first defect in one optional advisory, or None if complete.
+
+    This checks the generation shape, not semantic reference links. A complete
+    advisory with an unsupported link is not malformed English or an invalid
+    caption citation. Its evidence admission is independent.
     """
-    if (not isinstance(term,dict) or set(term)!={"source","english","reference_ids","interpretation"}
-            or not _bounded_text(term["source"],80) or not _bounded_text(term["english"],100)
-            or not isinstance(term["reference_ids"],list) or not 1<=len(term["reference_ids"])<=4
-            or any(not isinstance(ref,str) or not ref.strip() for ref in term["reference_ids"])):
-        return False
+    if not isinstance(term,dict) or set(term)!={"source","english","reference_ids","interpretation"}:
+        return "incomplete_term"
+    for field,limit in TERM_LIMITS.items():
+        if not _bounded_text(term[field],limit):
+            return "invalid_or_overlong_"+field
+    refs=term["reference_ids"]
+    if (not isinstance(refs,list) or not 1<=len(refs)<=4
+            or any(not isinstance(ref,str) or not ref.strip() for ref in refs)):
+        return "invalid_reference_ids"
     info=term["interpretation"]
     if (not isinstance(info,dict) or set(info)!=set(INTERPRETATION_SCHEMA["required"])
             or info["kind"] not in ("entity","title","referent","term")
-            or info["confidence"] not in ("tentative","supported")
-            or not _bounded_text(info["sense"],120)
-            or not _bounded_text(info["referent"],120,empty=info["kind"]=="term")
-            or not _bounded_text(info["basis"],300)
-            or not _bounded_text(info["source_alternative"],80,empty=True)
-            or not isinstance(info["mentions"],list) or len(info["mentions"])>4):
-        return False
-    return all(isinstance(m,dict) and set(m)=={"source","reference_id","relation"}
-               and _bounded_text(m["source"],80) and isinstance(m["reference_id"],str)
-               and bool(m["reference_id"].strip())
-               and m["relation"] in ("alias","context") for m in info["mentions"])
+            or info["confidence"] not in ("tentative","supported")):
+        return "incomplete_interpretation"
+    for field,limit in SENSE_LIMITS.items():
+        empty=field=="source_alternative" or field=="referent" and info["kind"]=="term"
+        if not _bounded_text(info[field],limit,empty=empty):
+            return "invalid_or_overlong_"+field
+    mentions=info["mentions"]
+    if (not isinstance(mentions,list) or len(mentions)>4
+            or any(not isinstance(m,dict) or set(m)!={"source","reference_id","relation"}
+                   or not _bounded_text(m["source"],80) or not isinstance(m["reference_id"],str)
+                   or not m["reference_id"].strip() or m["relation"] not in ("alias","context")
+                   for m in mentions)):
+        return "invalid_mentions"
+    return None
+
+
+def structured_term_shape(term):
+    return structured_term_defect(term) is None
+
+
+def admit_discourse_terms(item):
+    """Withdraw only defective optional advisories; never the owning translation.
+
+    Deterministic, so resume and replay reproduce the same withdrawals from the
+    exact stored response.
+    """
+    terms=item["discourse_terms"]
+    if not isinstance(terms,list):
+        return {**item,"discourse_terms":[],
+                "withdrawn_discourse_terms":[{"index":None,"reason":"invalid_collection"}]}
+    kept,withdrawn=[],[]
+    for index,term in enumerate(terms):
+        reason=structured_term_defect(term) or ("over_term_limit" if len(kept)==4 else None)
+        if reason is None:
+            kept.append(term)
+        else:
+            withdrawn.append({"index":index,"reason":reason})
+    if not withdrawn:
+        return item
+    return {**item,"discourse_terms":kept,"withdrawn_discourse_terms":withdrawn}
 
 
 def _interpretation(term, item, target, all_rows):

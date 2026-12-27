@@ -2,10 +2,15 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from nvidia_transcribe.review_execution import (
+    MAX_REASON_TEXT,
     is_placeholder_assessment,
     is_placeholder_text,
     keyed_decisions,
+    keyed_schema,
+    settled_reason,
 )
 from nvidia_transcribe.translation_review import _native_proposals
 
@@ -81,7 +86,6 @@ def test_native_proposals_withdraws_only_placeholder_line() -> None:
 
 def test_keyed_decisions_drops_only_placeholder_line_in_partial_mode() -> None:
     from nvidia_transcribe.corrective_realization import POLICY
-    from nvidia_transcribe.review_execution import keyed_schema
     aliases, schema = keyed_schema(
         ["u1", "u2"],
         explicit_materiality=True,
@@ -128,3 +132,57 @@ def test_keyed_decisions_drops_only_placeholder_line_in_partial_mode() -> None:
     assert "u1" not in res
     assert "u2" in res
     assert res["u2"]["choice"] == "proposal"
+
+
+def _assessment(reason, original="Drops the negation.", proposal="Restores the negation."):
+    return {"owned_meaning": {"original": {"status": "deficient", "basis": original},
+                              "proposal": {"status": "supported", "basis": proposal}},
+            "findings": [{"dimension": "meaning", "criterion": "polarity", "source_basis": "不",
+                          "materiality": "consequential", "original": "deficient", "proposal": "supported"}],
+            "reason": reason}
+
+
+def _decide(item):
+    from nvidia_transcribe.corrective_realization import POLICY
+    aliases, schema = keyed_schema(["u1"], explicit_materiality=True, typed_adequacy=True,
+                                   candidate_admission=True)
+    key, = aliases
+    payload = {"candidate_admission_policy": POLICY, "ordered_passage": [
+        {"key": key, "atomic": False, "constituents": [
+            {"utterance_id": "u1", "source_text": "甲", "machine_translation": "A", "proposed_translation": "A1"}]}]}
+    errors = {}
+    reply = {"choices": [{"finish_reason": "stop", "message": {
+        "content": json.dumps({"decisions": {key: item}})}}]}
+    return keyed_decisions(reply, aliases, schema=schema, payload=payload, rejected_errors=errors), errors
+
+
+@pytest.mark.parametrize("reason", ["", "  ", "placeholder", "TBD", "...", "n/a"])
+def test_hollow_summary_is_derived_from_both_substantive_bases(reason):
+    decided, errors = _decide(_assessment(reason))
+    assert not errors and decided["u1"]["choice"] == "proposal"
+    assert decided["u1"]["reason"] == "Original: Drops the negation. Proposal: Restores the negation."
+    # Only the summary changes: verdict, findings and bases equal a fully written answer.
+    written, _ = _decide(_assessment("Restores the missing negation."))
+    assert {k: v for k, v in decided["u1"].items() if k != "reason"} == {
+        k: v for k, v in written["u1"].items() if k != "reason"}
+
+
+@pytest.mark.parametrize("original,proposal", [
+    ("PLACEHOLDER", "Restores the negation."), ("Drops the negation.", ""),
+    ("n/a", "Restores the negation."), ("same", "same")])
+def test_hollow_summary_without_two_real_bases_is_rejected(original, proposal):
+    decided, errors = _decide(_assessment("placeholder", original, proposal))
+    assert not decided and set(errors) == {"u1"}
+
+
+@pytest.mark.parametrize("reason", [None, 5, "word " * MAX_REASON_TEXT])
+def test_malformed_summary_is_not_repaired(reason):
+    item = _assessment(reason)
+    assert settled_reason(item) == (item, False)
+    decided, errors = _decide(item)
+    assert not decided and set(errors) == {"u1"}
+
+
+def test_longest_derived_summary_stays_within_the_reason_bound():
+    item, derived = settled_reason(_assessment("", "a " * 500, "b " * 500))
+    assert derived and len(item["reason"]) <= MAX_REASON_TEXT

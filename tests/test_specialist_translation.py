@@ -119,7 +119,7 @@ def test_registry_default_and_no_legacy_substitution(tmp_path):
     assert build_parser().parse_args(["generate-subtitles","--output-dir","out"]).translator=="specialist"
     assert reg.resolve("primary_translation").adapter=="hy_mt3_worker"
     assert reg.resolve("fallback_translation").adapter=="plamo_worker"
-    assert reg.resolve("translation_review").adapter=="ninfer_qwen4"
+    assert reg.resolve("translation_review").adapter=="basalt"
     p=tmp_path/"bad.json";p.write_text(json.dumps({"version":1,"roles":{"primary_translation":"riva_local"}}))
     with pytest.raises(ResourceConfigError):load_model_resources(p,environ={})
     with pytest.raises(ResourceConfigError):reg.resolve("translation_review",endpoint="http://elsewhere/v1")
@@ -146,7 +146,7 @@ def test_qwen4_binding_does_not_require_installed_assets_or_pin_revision(tmp_pat
     review = registry.resolve("translation_review")
     primary = registry.resolve("primary_translation")
     config = tmp_path / "resources.json"
-    config.write_text(json.dumps({"version":1,"resources":{"qwen4_local":{
+    config.write_text(json.dumps({"version":1,"roles":{"translation_review":"qwen4_local"},"resources":{"qwen4_local":{
         "engine_path":str(tmp_path/"ninfer-serve"),
         "runtime_config_path":str(tmp_path/"qwen4.json"),
         "runtime_cwd":str(tmp_path),

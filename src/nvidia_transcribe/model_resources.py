@@ -15,12 +15,17 @@ from pathlib import Path
 from typing import Any, Mapping
 from urllib.parse import urlsplit
 
+from nvidia_transcribe.reasoning_uses import BUILT_IN, ReasoningUses
 from nvidia_transcribe.selected_models import MT, QWEN4, QWEN4_ENDPOINT, WORKER_PYTHON, DEFAULT_METADATA, selected_identity
 
 
 class ResourceConfigError(ValueError):
     """Invalid, absent, or incompatible model-resource configuration."""
 
+
+# Local runtimes that can serve the application's reasoning calls. Both speak the
+# Messages protocol on the owned loopback endpoint, one at a time.
+REASONING_ADAPTERS = frozenset({"ninfer_qwen4", "basalt"})
 
 # Stage requirements, not model names. Specialized adapters remain distinct.
 ROLE_ADAPTERS: dict[str, frozenset[str]] = {
@@ -29,8 +34,8 @@ ROLE_ADAPTERS: dict[str, frozenset[str]] = {
     "source_overlap": frozenset({"pyannote_powerset"}),
     "source_challenger": frozenset({"whisper_challenger"}),
     "source_voice": frozenset({"wespeaker_embedding"}),
-    "translation_review": frozenset({"ninfer_qwen4"}),
-    "visual_inspection": frozenset({"ninfer_qwen4"}),
+    "translation_review": REASONING_ADAPTERS,
+    "visual_inspection": REASONING_ADAPTERS,
     "primary_translation": frozenset({"hy_mt3_worker"}),
     "fallback_translation": frozenset({"plamo_worker"}),
 }
@@ -44,7 +49,8 @@ _ADAPTER_FIELDS = {
     "wespeaker_embedding": frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device"}),
     "moss_events": frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device"}),
     **{a: frozenset({"adapter", "model", "checkpoint_path", "worker_python", "device", "manifest_path"}) for a in MT},
-    "ninfer_qwen4": frozenset({"adapter", "endpoint", "model", "checkpoint_path", "engine_path", "runtime_config_path", "runtime_cwd"}),
+    **{a: frozenset({"adapter", "endpoint", "model", "checkpoint_path", "engine_path", "runtime_config_path", "runtime_cwd"})
+       for a in REASONING_ADAPTERS},
 }
 _RESOURCE_DEFAULTS: dict[str, dict[str, str]] = {
     **{name: {"adapter": adapter, "model": MT[adapter]["repo"],
@@ -52,6 +58,14 @@ _RESOURCE_DEFAULTS: dict[str, dict[str, str]] = {
               "device": "cuda:0", "manifest_path": DEFAULT_METADATA}
        for name, adapter in (("hy_mt3_local", "hy_mt3_worker"), ("plamo_local", "plamo_worker"))},
     "qwen4_local": {"adapter": "ninfer_qwen4", "endpoint": QWEN4_ENDPOINT, "model": "chat"},
+    "qwen4_basalt": {
+        "adapter": "basalt", "endpoint": QWEN4_ENDPOINT, "model": "chat",
+        "runtime_cwd": "/workspace/basalt",
+        "engine_path": "/workspace/basalt/bin/basalt",
+        "runtime_config_path": "/workspace/basalt/basalt_config.qwen4-unbound-dflash2.json",
+        "checkpoint_path": "/workspace/models/nokeepai-Qwen4-35B-A3B-Unbound-Basalt/"
+                           "Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt",
+    },
     "moss_local": {
         "adapter": "moss_events",
         "model": "OpenMOSS-Team/MOSS-Transcribe-Diarize",
@@ -62,10 +76,14 @@ _RESOURCE_DEFAULTS: dict[str, dict[str, str]] = {
 }
 _ROLE_DEFAULTS = {
     "asr": "moss_local",
-    "translation_review": "qwen4_local",
+    "translation_review": "qwen4_basalt",
     "primary_translation": "hy_mt3_local",
     "fallback_translation": "plamo_local",
 }
+# Uses that the default review model serves worse than NInfer (#189 evaluation).
+# They belong to the default allocation: a configuration that names its own
+# review resource gets every use on it unless its reasoning section says otherwise.
+_REASONING_DEFAULTS = {name: {"resource": "qwen4_local"} for name in ("picture_cards", "visual_addressee")}
 _ID = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 
 
@@ -89,7 +107,7 @@ class ModelResource:
                   self.worker_python, self.device, None)  # Preserve accepted credential-free binding digests.
         if self.adapter in MT or self.adapter == "ninfer_qwen4":
             fields += (self.manifest_path, selected_identity(self.adapter))
-        if self.adapter == "ninfer_qwen4":
+        if self.adapter in REASONING_ADAPTERS:
             fields += (self.engine_path, self.runtime_config_path, self.runtime_cwd)
         return hashlib.sha256(json.dumps(fields, separators=(",", ":")).encode()).hexdigest()
 
@@ -137,6 +155,13 @@ def _validate_resource(name: str, spec: Mapping[str, Any]) -> ModelResource:
             spec.setdefault(key, default)
             if not Path(spec[key]).is_absolute():
                 raise ResourceConfigError("Qwen4 requires absolute local installation paths")
+    if adapter == "basalt":
+        if endpoint != QWEN4_ENDPOINT or spec.get("model") != "chat":
+            raise ResourceConfigError("Basalt requires the owned loopback endpoint 127.0.0.1:18082/v1 and served identity chat")
+        # No built-in installation: every Basalt resource names its own files.
+        if not all(Path(spec.get(key, "")).is_absolute() for key in
+                   ("engine_path", "runtime_config_path", "runtime_cwd", "checkpoint_path")):
+            raise ResourceConfigError("Basalt requires absolute engine_path, runtime_config_path, runtime_cwd and checkpoint_path")
     if adapter == "moss_events" and not (spec.get("model") and spec.get("checkpoint_path")
             and spec.get("worker_python") and spec.get("device") == "cuda:0"):
         raise ResourceConfigError("MOSS requires model, local checkpoint_path, worker_python and explicit cuda:0")
@@ -159,6 +184,13 @@ class ModelResources:
     resources: Mapping[str, ModelResource]
     roles: Mapping[str, str]
     visual_inherits_review: bool = True
+    reasoning: ReasoningUses = BUILT_IN
+
+    def check_reasoning_installed(self) -> None:
+        """Every separately chosen reasoning resource is present before work starts."""
+        for name, resource in self.reasoning.resources.items():
+            if not reasoning_available(resource):
+                raise ResourceConfigError(f"Reasoning resource {name!r} local assets unavailable")
 
     def resolve(self, role: str, *, resource_name: str | None = None,
                 endpoint: str | None = None, model: str | None = None,
@@ -166,7 +198,7 @@ class ModelResources:
         if role not in ROLE_ADAPTERS:
             raise ResourceConfigError(f"Unknown task role {role!r}")
         if role in {"translation_review", "visual_inspection"} and resource_name is not None and resource_name != self.roles.get(role):
-            raise ResourceConfigError("Reasoning roles must use their configured Qwen4 binding")
+            raise ResourceConfigError("Reasoning roles must use their configured binding")
         name = resource_name if resource_name is not None else self.roles.get(role)
         if not isinstance(name, str) or not _ID.fullmatch(name):
             raise ResourceConfigError(f"Role {role!r} has invalid resource name {name!r}")
@@ -183,10 +215,8 @@ class ModelResources:
                 if location and not Path(location).exists():
                     raise ResourceConfigError(
                         f"Resource {name!r} {attr} is unavailable (configure an installed local path)")
-            if resource.adapter == "ninfer_qwen4":
-                from nvidia_transcribe.qwen4_runtime import available
-                if not available(resource):
-                    raise ResourceConfigError("Selected Qwen4 local assets unavailable")
+            if resource.adapter in REASONING_ADAPTERS and not reasoning_available(resource):
+                raise ResourceConfigError(f"Selected reasoning resource {name!r} local assets unavailable")
         return resource
 
     def public_bindings(self) -> dict[str, dict[str, str]]:
@@ -196,6 +226,14 @@ class ModelResources:
             resource = self.resolve(role)
             result[role] = {"resource": name, "adapter": resource.adapter, "fingerprint": resource.fingerprint()[:12]}
         return result
+
+
+def reasoning_available(resource: ModelResource) -> bool:
+    if resource.adapter == "basalt":
+        from nvidia_transcribe.basalt_runtime import available
+    else:
+        from nvidia_transcribe.qwen4_runtime import available
+    return available(resource)
 
 
 def load_model_resources(
@@ -212,18 +250,21 @@ def load_model_resources(
     requested = path if path is not None else env.get("NEMOVOX_MODEL_RESOURCES")
     resources = {name: dict(spec) for name, spec in _RESOURCE_DEFAULTS.items()}
     roles = dict(_ROLE_DEFAULTS)
+    reasoning: Any = {}
+    role_overrides: dict[str, str] = {}
     if requested:
         config_path = Path(requested).expanduser()
         try:
             doc = json.loads(config_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise ResourceConfigError(f"Cannot load model resource config {config_path.name!r}: {exc}") from exc
-        if not isinstance(doc, dict) or set(doc) - {"version", "resources", "roles"}:
-            raise ResourceConfigError("Resource config must contain only version, resources, roles")
+        if not isinstance(doc, dict) or set(doc) - {"version", "resources", "roles", "reasoning"}:
+            raise ResourceConfigError("Resource config must contain only version, resources, roles, reasoning")
         if doc.get("version") != 1:
             raise ResourceConfigError("Unsupported model resource config version; expected 1")
         overrides = doc.get("resources", {})
         role_overrides = doc.get("roles", {})
+        reasoning = doc.get("reasoning", {})
         if not isinstance(overrides, dict) or not isinstance(role_overrides, dict):
             raise ResourceConfigError("resources and roles must be objects")
         for name, spec in overrides.items():
@@ -246,7 +287,19 @@ def load_model_resources(
     visual_inherits_review = "visual_inspection" not in roles
     roles.setdefault("visual_inspection", roles["translation_review"])
     validated = {name: _validate_resource(name, spec) for name, spec in resources.items()}
-    registry = ModelResources(resources=validated, roles=roles, visual_inherits_review=visual_inherits_review)
+    if isinstance(reasoning, dict) and "translation_review" not in role_overrides:
+        reasoning = {**_REASONING_DEFAULTS, **{
+            name: {**_REASONING_DEFAULTS.get(name, {}), **spec} if isinstance(spec, dict) and spec else spec
+            for name, spec in reasoning.items()}}
+    try:
+        uses = ReasoningUses.from_mapping(reasoning, validated)
+    except ValueError as exc:
+        raise ResourceConfigError(str(exc)) from exc
+    for name, resource in uses.resources.items():
+        if resource.adapter not in REASONING_ADAPTERS:
+            raise ResourceConfigError(f"Reasoning uses cannot run on {resource.adapter!r} resource {name!r}")
+    registry = ModelResources(resources=validated, roles=roles, visual_inherits_review=visual_inherits_review,
+                              reasoning=uses)
     for role in ROLE_ADAPTERS:
         if role in {"speech_activity", "source_overlap", "source_challenger", "source_voice"} and role not in roles:
             continue
@@ -254,5 +307,5 @@ def load_model_resources(
     # The selected review session also owns visual inference. A distinct
     # configured identity cannot be silently replaced by the review binding.
     if registry.resolve("visual_inspection").fingerprint() != registry.resolve("translation_review").fingerprint():
-        raise ResourceConfigError("Selected visual_inspection must share the translation_review Qwen4 binding")
+        raise ResourceConfigError("Selected visual_inspection must share the translation_review binding; set reasoning.visual_evidence.resource to use another")
     return registry

@@ -106,6 +106,19 @@ Every physical NInfer Messages attempt requires fresh schema-v33 native start/do
 
 Canonical review binds a private durable physical-request intent to its output directory before POST. An independently correlated terminal receipt is durably written before the intent is cleared. An unresolved intent blocks same-directory review after process/session restart, including fresh-translation flags and runtime changes. Preserve it and its owner-local diagnostic directory for adjudication; never manually delete a blocker to continue. A separately authorized new output directory is a new execution, not continuation of the unknown attempt. These hidden metadata files use non-artifact extensions and contain no raw dialogue or provider payloads. Normal complete-job continuation and offline rerender remain inference-free.
 
+### Basalt sessions
+
+A `basalt` resource uses the same lease, transient unit, port 18082, release checks and per-job attempt journal as NInfer. The differences:
+
+- **Process.** The unit runs the checkout's own `.venv/bin/python -m serve.server`, which starts the engine as a child. The listener check is on that Python process; the engine must be in the same unit.
+- **Private files.** The session configuration, the random session key (`--api-key-file`, mode 0600) and the usage totals live in the session's private directory. The key is never an argument. Only loopback listens; the operator's port, web, origin and idle-unload settings are dropped, and no conversation cache is written to disk, wherever the operator's file sets one. Basalt still appends counters and timings, without request text, to its own `~/.cache/basalt/<model>/engine.log`.
+- **Identity.** The engine, Python, configuration and every `serve/**/*.py` file are bound by content; the model pack by path and filesystem identity. A change during a session stops the job.
+- **Admission.** 24000 MiB of free GPU memory.
+- **Proof of each request.** The server must be idle before dispatch. Afterwards its request history, running totals and one terminal log line must all show exactly one new request with the reply's token counts and stop reason. Anything else leaves the attempt unresolved: it is kept, blocks the job on every runtime, and is never sent again.
+- **Not reported.** Basalt gives no count of thinking tokens, so that figure is null in receipts. `thinking_budget_reached` records whether the limit was hit. The verified-error recovery below is NInfer only.
+
+When uses are on different resources, the running session is released normally before the next is admitted. An explicit release (before acoustic work, for example) frees whichever session is running.
+
 ### Verified native errors and bounded recovery
 
 A fresh owned v33 non-streaming Messages `request_start` / `request_error`

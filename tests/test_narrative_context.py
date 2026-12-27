@@ -6,6 +6,7 @@ import json
 import pytest
 
 from nvidia_transcribe import narrative_context as nc, preferred_selection as ps, continuity_smoothing as sm
+from nvidia_transcribe.reasoning_uses import BUILT_IN
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import ReviewProgress, evaluate_findings
 from nvidia_transcribe.review_projection import replay_comparisons
@@ -78,6 +79,23 @@ def test_pending_never_replayed(tmp_path):
     with pytest.raises(ValueError,match="unresolved"):
         nc.acquire(client,ReviewProgress(path,True),view,{},"global")
     assert not client.calls
+
+def test_never_sent_is_asked_after_the_fix(tmp_path,monkeypatch):
+    from nvidia_transcribe.ninfer_messages_client import RequestNotSent
+    class Refused:
+        def complete(self,**kw):
+            raise RequestNotSent("refused")
+    path=tmp_path/"review.json";view=nc.source_input(rows(),"zh",MEDIA)
+    with pytest.raises(RequestNotSent):
+        nc.acquire(Refused(),ReviewProgress(path,False),view,{},"global")
+    client=CatalogClient()
+    nc.acquire(client,ReviewProgress(path,True),view,{"runtime":"corrected"},"global")
+    assert len(client.calls)==1
+    monkeypatch.setattr(sm,"plan",lambda *a:{"batches":[{}]})
+    monkeypatch.setattr(sm,"request",lambda payload,controls:{})
+    with pytest.raises(RequestNotSent):
+        sm.acquire(Refused(),ReviewProgress(path,True),[],set(),1,0,0,{})
+    assert ReviewProgress(path,True).continuity_smoothing is None
 
 def test_config_admission_and_default_off():
     default=SemanticProcessingConfig()
@@ -262,6 +280,6 @@ def test_smoothing_invalid_and_neighbor_dependency():
              "neighbor_id":"foreign","basis":"test"}}}),payload)=={"s01":None,"s02":None}
     r=reply({"decisions":{"s01":{"choice":"original","mismatch":"continuity","neighbor_id":"b","basis":"test"},
                           "s02":{"choice":"original","mismatch":"continuity","neighbor_id":"a","basis":"test"}}})
-    stage={"request":sm.request(payload),"status":"received","response":r,"response_sha256":digest(r)}
+    stage={"request":sm.request(payload,BUILT_IN.controls(sm.USE)),"status":"received","response":r,"response_sha256":digest(r)}
     assert all(x["status"]=="unresolved_dependency" for x in
                sm._result({"plan":{"batches":[payload]},"stages":[stage]}))

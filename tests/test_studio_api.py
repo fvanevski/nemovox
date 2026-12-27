@@ -31,6 +31,8 @@ def fake_media_probe(monkeypatch: pytest.MonkeyPatch):
     from nvidia_transcribe.model_resources import load_model_resources
     registry = load_model_resources(environ={})
     class InstalledRegistry:
+        check_reasoning_installed = staticmethod(lambda: None)
+
         def resolve(self, role, **kwargs):
             return registry.resolve(role)
     monkeypatch.setattr("nvidia_transcribe.studio_api.load_model_resources", lambda: InstalledRegistry())
@@ -930,6 +932,26 @@ def test_normal_api_defaults_match_cli_and_preserve_explicit_backend_choice():
         Options(translator="openai_chat",translation_review="balanced")
     assert Options(translation_review="off").translation_review=="off"
 
+def test_a_missing_reasoning_resource_is_refused_before_the_job_starts(client, monkeypatch, tmp_path):
+    from nvidia_transcribe.model_resources import load_model_resources
+    config = tmp_path / "resources.json"
+    config.write_text(json.dumps({"version": 1, "reasoning": {"comparison": {"resource": "other"}},
+        "resources": {"other": {"adapter": "basalt", "endpoint": "http://127.0.0.1:18082/v1", "model": "chat",
+            "engine_path": "/missing/b", "runtime_config_path": "/missing/c", "runtime_cwd": "/missing",
+            "checkpoint_path": "/missing/m"}}}))
+    registry = load_model_resources(config, environ={})
+    class Registry:
+        check_reasoning_installed = staticmethod(registry.check_reasoning_installed)
+
+        def resolve(self, role, **kwargs):
+            return registry.resolve(role)
+    monkeypatch.setattr("nvidia_transcribe.studio_api.load_model_resources", lambda: Registry())
+    c, media, _, _ = client
+    response = c.post("/api/jobs", json={"source": {"kind": "path", "value": str(media/"sample.webm")},
+                                         "task": "subtitles", "options": {"source_language": "ja"}})
+    assert response.status_code == 422 and "other" in response.json()["detail"]
+
+
 def test_new_media_requires_explicit_language(client):
     c, media, _, _ = client
     source = {"kind": "path", "value": str(media / "sample.webm")}
@@ -943,6 +965,8 @@ def test_selected_studio_admission_and_language_boundary(client, monkeypatch):
     from nvidia_transcribe.model_resources import load_model_resources
     registry = load_model_resources(environ={})
     class Registry:
+        check_reasoning_installed = staticmethod(lambda: None)
+
         def resolve(self, role, **kwargs):
             calls.append((role, kwargs))
             return registry.resolve(role)
@@ -968,6 +992,8 @@ def test_optional_narrative_json_reaches_child_cli_without_resource_substitution
     registry = load_model_resources(environ={})
     resources = []
     class Registry:
+        check_reasoning_installed = staticmethod(lambda: None)
+
         def resolve(self, role, **kwargs):
             resources.append((role, kwargs))
             return registry.resolve(role)
@@ -1016,6 +1042,8 @@ def test_default_specialist_contract_requires_known_language_and_resolves_bound_
     calls = []
 
     class Registry:
+        check_reasoning_installed = staticmethod(lambda: None)
+
         def resolve(self, role, **kwargs):
             calls.append((role, kwargs))
             return registry.resolve(role)

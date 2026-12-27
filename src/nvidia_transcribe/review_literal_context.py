@@ -18,7 +18,7 @@ MAX_INTERVAL_GAP_S = 30
 MAX_OBSERVATIONS = 6
 MAX_BYTES = 8192
 GUIDANCE = (
-    " Prior_literal_observations and batch_literal_observations are exact, previously "
+    " Prior_literal_observations and batch_literal_contexts are exact, previously "
     "acquired visible writing, projected as read-only passage context. Each record "
     "retains its actual acquisition owner, frame seeks/hashes, literal, type, uncertainty "
     "and original associated source rows. A nearby observation is not automatically "
@@ -309,7 +309,7 @@ def iter_comparison_groups(value):
 
 def validate_batch(record, prior_receipts, rows, targets, *, retained=()):
     """Authenticate actual generation/comparison wire exposure on resume/replay."""
-    from nvidia_transcribe.review_execution import comparison_ownership
+    from nvidia_transcribe.review_execution import comparison_ownership, evidence_decision_groups
     ids = [t["utterance_id"] for t in targets]
     frozen = record["snapshot"].get("literal_context")
     if frozen is None:
@@ -341,11 +341,12 @@ def validate_batch(record, prior_receipts, rows, targets, *, retained=()):
         payload = json.loads(request["messages"][-1]["content"])
         _match(payload, "prior_literal_observations", prior)
         if stage.startswith("evidence_proposal"):
-            owned = [t["utterance_id"] for t in payload["target_utterances"]]
-            group = groups.get(owned[0]) if owned else None
-            if group is None or group["target_ids"] != owned:
-                raise ValueError("Missing exact supplementary literal group")
-            _match(payload, "batch_literal_observations", group["observations"])
+            owned = set()
+            for decided in evidence_decision_groups(payload):
+                if (groups.get(decided[0]) or {}).get("target_ids") != decided:
+                    raise ValueError("Missing exact supplementary literal group")
+                owned.update(decided)
+            _match(payload, "batch_literal_contexts", comparison_contexts(record, owned))
         elif stage.startswith("comparison"):
             _, _, owners = comparison_ownership(payload, request["schema"])
             owned = {uid for mids in owners.values() for uid in mids}

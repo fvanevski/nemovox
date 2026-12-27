@@ -21,7 +21,7 @@ def test_default_resource_roles_preserve_current_local_services():
     assert reg.resolve("asr").device == "cuda:0"
     assert {"source_refinement", "text_translation"}.isdisjoint(reg.roles)
     assert "text_local" not in reg.resources
-    assert reg.resolve("translation_review").adapter == "ninfer_qwen4"
+    assert reg.resolve("translation_review").adapter == "basalt"
     assert reg.resolve("visual_inspection") == reg.resolve("translation_review")
     assert "speech_activity" not in reg.roles
 
@@ -35,7 +35,7 @@ def test_configured_reasoning_binding_is_single_and_cannot_be_overridden(tmp_pat
     reg = load_model_resources(path, environ={})
     assert reg.resolve("translation_review").name == "reviewer"
     assert reg.resolve("visual_inspection") == reg.resolve("translation_review")
-    with pytest.raises(ResourceConfigError, match="configured Qwen4"):
+    with pytest.raises(ResourceConfigError, match="configured binding"):
         reg.resolve("translation_review", resource_name="qwen4_local")
 
 
@@ -113,8 +113,8 @@ def test_rejects_unsupported_adapter_fields_and_silent_device_fallback(tmp_path,
 def test_translation_review_requires_selected_adapter_and_rejects_retired_role(tmp_path):
     registry = load_model_resources(environ={})
     review = registry.resolve("translation_review")
-    assert review.adapter == "ninfer_qwen4"
-    assert review.name == "qwen4_local"
+    assert review.adapter == "basalt"
+    assert review.name == "qwen4_basalt"
     with pytest.raises(ResourceConfigError):
         load_model_resources(_file(tmp_path, {"version": 1, "roles": {"translation_review": "text_local"}}), environ={})
     with pytest.raises(ResourceConfigError):

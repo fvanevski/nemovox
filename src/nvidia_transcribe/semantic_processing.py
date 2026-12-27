@@ -242,8 +242,9 @@ class SemanticProcessingConfig:
                 or self.narrative_context != "off" or self.comparison_context in ("source", "practical")):
             _require(mode != "english", "Source-only processing requires bilingual recording context")
 
-    def interpretation_controls(self):
-        return self.interpretation_inference or StageInference("low", 2048, 8192)
+    # A per-run setting here wins over the host's ``reasoning`` section.
+    def interpretation_controls(self, uses):
+        return self.interpretation_inference or uses.controls("interpretation")
 
-    def adjudication_controls(self):
-        return self.adjudication_inference or StageInference("low", 1024, 8192)
+    def adjudication_controls(self, uses):
+        return self.adjudication_inference or uses.controls("adjudication")

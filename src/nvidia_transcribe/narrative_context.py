@@ -7,17 +7,19 @@ membership, source attribution and semantic inference.
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import asdict
 import json
 import re
 
-from nvidia_transcribe import connected_units
+from nvidia_transcribe import connected_units, reasoning_uses
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent
 from nvidia_transcribe.recording_context import digest, encode
 from nvidia_transcribe.semantic_processing import StageInference, unique_object
 
 SCHEMA = "nemovox-narrative-situation-catalog/v2"
 STATUS = "advisory_narrative_interpretation"
 MAX_SOURCE_BYTES = 180000
-CONTROLS = StageInference("xhigh", 2048, 16384)
+USE = "narrative_context"
 CAT_PROMPT = (
     "Construct reasonable coherent English prose descriptions of unfolding story situations "
     "from the complete source dialogue alone. Infer plausible relationships, goals, stakes, "
@@ -234,25 +236,32 @@ def _construct(view,mode,reconcile,call):
             "revisions":revision,"reconciliation_status":revision_status}
 
 
-def _kwargs(prompt,payload,schema):
+def _kwargs(prompt,payload,schema,controls):
     return {"messages":[{"role":"system","content":prompt},{"role":"user","content":encode(payload)}],
-            "max_tokens":CONTROLS.max_tokens,"temperature":0.,
+            "max_tokens":controls.max_tokens,"temperature":0.,
             "response_format":{"type":"json_schema","schema":schema},
-            **CONTROLS.wire(include_retry=False),"stop_on_whitespace_loop":True}
+            **controls.wire(include_retry=False),"stop_on_whitespace_loop":True}
 
 
-def _binding(view,runtime,mode,reconcile):
+def _binding(view,runtime,mode,reconcile,controls):
     return digest({"source":view,"runtime":runtime,"mode":mode,"reconcile":reconcile,
-                   "schema":SCHEMA,"prompts":[GLOBAL,PROGRESS,RECONCILE],"controls":CONTROLS.wire(),
-                   "max_tokens":CONTROLS.max_tokens})
+                   "schema":SCHEMA,"prompts":[GLOBAL,PROGRESS,RECONCILE],"controls":controls.wire(),
+                   "max_tokens":controls.max_tokens})
+
+
+def _record_controls(record):
+    """A finished catalog is checked with the settings that produced it."""
+    kept=record.get("controls")
+    return StageInference(**kept) if kept is not None else reasoning_uses.BUILT_IN.controls(USE)
 
 
 def _evaluate(view,record,*,client=None,save=None):
     position=0;attempts=[];physical=0
     stages=record["stages"]
+    controls=_record_controls(record)
     def call(name,prompt,payload,schema):
         nonlocal position,physical
-        kwargs=_kwargs(prompt,payload,schema)
+        kwargs=_kwargs(prompt,payload,schema,controls)
         if position<len(stages):
             step=stages[position]
             if (step.get("stage")!=name or step.get("request")!=kwargs
@@ -268,6 +277,9 @@ def _evaluate(view,record,*,client=None,save=None):
                 response=client.complete(**kwargs)
                 step.update(status="received",response=deepcopy(response),response_sha256=digest(response))
                 save()
+            except RequestNotSent:
+                stages.pop()  # nothing reached the model: no attempt to remember
+                raise
             except BaseException:
                 step["status"]="failed";save()
                 raise
@@ -284,20 +296,26 @@ def _evaluate(view,record,*,client=None,save=None):
 
 def acquire(client,progress,view,runtime,mode,reconcile=False):
     """Persist each native intent and response before advancing a dependent stage."""
-    runtime=deepcopy(runtime)
-    binding=_binding(view,runtime,mode,reconcile)
+    runtime={**deepcopy(runtime),USE:reasoning_uses.identity_for(client,USE)}
+    controls=reasoning_uses.controls_for(client,USE)
+    client=reasoning_uses.for_use(client,USE)
+    binding=_binding(view,runtime,mode,reconcile,controls)
     record=progress.narrative_catalog
     if record is None:
         if any(r.get("narrative_catalog_sha256") for r in progress.records.values()):
             raise ValueError("Missing retained recording narrative catalog")
         record={"schema":SCHEMA,"binding":binding,"runtime":runtime,"mode":mode,
-                "reconcile":reconcile,"status":"building","stages":[]}
+                "controls":asdict(controls),"reconcile":reconcile,"status":"building","stages":[]}
         progress.narrative_catalog=record;progress.save()
     elif (record.get("schema")!=SCHEMA or record.get("binding")!=binding
           or record.get("runtime")!=runtime or record.get("mode")!=mode
           or record.get("reconcile")!=reconcile or record.get("status") not in ("building","received")):
         raise ValueError("Stale or unresolved narrative catalog; fresh qualified run required")
-    catalog,attempts,physical=_evaluate(view,record,client=client,save=progress.save)
+    try:
+        catalog,attempts,physical=_evaluate(view,record,client=client,save=progress.save)
+    except RequestNotSent:
+        progress.narrative_catalog=record if record["stages"] else None;progress.save()
+        raise
     if record["status"]=="received":
         if record.get("catalog")!=catalog:
             raise ValueError("Narrative catalog receipt mismatch")
@@ -349,7 +367,7 @@ def validate_retained(document,rows,source_language,media_sha256,*,mode,reconcil
     record=wrapped["record"];view=source_input(rows,source_language,media_sha256)
     if (record.get("status")!="received" or record.get("schema")!=SCHEMA
             or record.get("mode")!=mode or record.get("reconcile")!=reconcile
-            or record.get("binding")!=_binding(view,record["runtime"],mode,reconcile)):
+            or record.get("binding")!=_binding(view,record["runtime"],mode,reconcile,_record_controls(record))):
         raise ValueError("Narrative checkpoint source or receipt mismatch")
     catalog,_,_=_evaluate(view,record)
     if catalog!=record.get("catalog"):

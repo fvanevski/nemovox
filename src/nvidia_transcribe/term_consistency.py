@@ -43,15 +43,16 @@ from difflib import SequenceMatcher
 import json
 import re
 
-from nvidia_transcribe import connected_units
+from nvidia_transcribe import connected_units, reasoning_uses
 from nvidia_transcribe.corrective_realization import non_diegetic
 from nvidia_transcribe.recognition_hints import SUFFIXES, han_readings
+from nvidia_transcribe.ninfer_messages_client import RequestNotSent
 from nvidia_transcribe.recording_context import digest, encode
-from nvidia_transcribe.semantic_processing import StageInference, unique_object
+from nvidia_transcribe.semantic_processing import unique_object
 from nvidia_transcribe.source_script import has_source_script
 
 SCHEMA = connected_units.TERM_LAYER
-CONTROLS = StageInference("high", 4096, 16384)
+USE = "term_consistency"
 WINDOW = 600
 MAX_GROUPS = 16
 MAX_REVISIONS = 16
@@ -278,7 +279,7 @@ def plan(rows, selected):
     return {"schema": SCHEMA, "track_sha256": digest(lines), "windows": windows}
 
 
-def request(window):
+def request(window, controls):
     revision = {"type": "object", "properties": {"id": {"type": "string"}, "english": {"type": "string"}},
                 "required": ["id", "english"], "additionalProperties": False}
     question = next((q for q in QUESTIONS if q in window), None)
@@ -295,9 +296,9 @@ def request(window):
               "required": ["groups"], "additionalProperties": False}
     return {"messages": [{"role": "system", "content": {
                 "name_families": FAMILY_PROMPT, "translated_terms": TERM_PROMPT}.get(question, PROMPT)}, {"role": "user", "content": encode(window)}],
-            "max_tokens": CONTROLS.max_tokens, "temperature": 0.,
+            "max_tokens": controls.max_tokens, "temperature": 0.,
             "response_format": {"type": "json_schema", "schema": schema},
-            **CONTROLS.wire(include_retry=False), "stop_on_whitespace_loop": True}
+            **controls.wire(include_retry=False), "stop_on_whitespace_loop": True}
 
 
 def decode(response):
@@ -736,8 +737,9 @@ def outcome(frozen, stages, recorded=None, caption_literals_by_id=None):
                 if x["reason"] not in RECOMPUTED:
                     kept.setdefault((g["group"], x["id"]), []).append(x["reason"])
         asked = stage.get("request")
-        matches = (asked == request(window) if recorded is None else
-                   isinstance(asked, dict) and asked.get("messages", [])[1:] == request(window)["messages"][1:])
+        rebuilt = request(window, reasoning_uses.recorded_controls(asked, USE))
+        matches = (asked == rebuilt if recorded is None else
+                   isinstance(asked, dict) and asked.get("messages", [])[1:] == rebuilt["messages"][1:])
         if (stage.get("status") != "received" or not matches
                 or stage.get("response_sha256") != digest(stage["response"])):
             raise ValueError("Term consistency stage receipt mismatch")
@@ -800,6 +802,9 @@ def acquire(client, progress, rows, selected, runtime):
             progress.term_consistency = None
             progress.save()
         return {"policy": SCHEMA, "status": "not_admitted"}, 0, [], 0
+    runtime = {**runtime, USE: reasoning_uses.identity_for(client, USE)}
+    controls = reasoning_uses.controls_for(client, USE)
+    client = reasoning_uses.for_use(client, USE)
     binding = digest({"plan": frozen, "runtime": runtime})
     record = progress.term_consistency
     if record is not None and _superseded(record, frozen, binding):
@@ -819,7 +824,7 @@ def acquire(client, progress, rows, selected, runtime):
     if len(stages) > len(frozen["windows"]):
         raise ValueError("Unexpected term consistency stages")
     for index, window in enumerate(frozen["windows"]):
-        kwargs = request(window)
+        kwargs = request(window, controls)
         if index < len(stages):
             if stages[index].get("status") != "received":
                 # An unknown attempt is never replayed.
@@ -830,6 +835,11 @@ def acquire(client, progress, rows, selected, runtime):
         progress.save()
         try:
             response = client.complete(**kwargs)
+        except RequestNotSent:
+            stages.pop()  # nothing reached the model: no attempt to remember
+            progress.term_consistency = record if stages else None
+            progress.save()
+            raise
         except BaseException:
             stage["status"] = "failed"
             progress.save()

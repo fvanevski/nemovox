@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 from copy import deepcopy
+from dataclasses import asdict
 import json
 import math
 import re
@@ -17,6 +18,8 @@ import time
 
 import httpx
 
+from nvidia_transcribe import reasoning_uses
+from nvidia_transcribe.model_resources import REASONING_ADAPTERS
 from nvidia_transcribe.media import (compute_file_sha256, extract_wav_segment, visual_stream_index,
     MediaInspectionError)
 from nvidia_transcribe.moss_recording import process_moss_media
@@ -70,6 +73,11 @@ def rejected_visual_receipt(response):
     if not isinstance(attempts,list) or len(attempts)!=1 or not isinstance(attempts[0],dict):
         return unknown
     a=attempts[0]
+    basalt=a.get("native_runtime")=="basalt"
+    # Basalt keeps no engine request number, start record or thinking count.
+    # They stay null in the receipt rather than being estimated.
+    unreported=(("engine_request_id","native_start_sha256","model_thinking_tokens","thinking_control_tokens",
+                 "reported_thinking_tokens") if basalt else ())
     ids=("session_id","client_request_id","response_id","http_request_id","server_instance_id")
     hashes=("request_sha256","response_sha256","native_start_sha256","native_log_sha256")
     counts=("native_request_id","engine_request_id","max_tokens","thinking_budget_sent",
@@ -77,18 +85,22 @@ def rejected_visual_receipt(response):
             "computed_prefill_tokens","model_thinking_tokens","thinking_control_tokens",
             "reported_thinking_tokens")
     if (not all(isinstance(a.get(k),str) and re.fullmatch(r"[A-Za-z0-9._:-]{1,160}",a[k]) for k in ids)
-            or not all(isinstance(a.get(k),str) and re.fullmatch(r"[0-9a-f]{64}",a[k]) for k in hashes)
-            or not all(type(a.get(k)) is int and a[k]>=0 for k in counts)
+            or not all(isinstance(a.get(k),str) and re.fullmatch(r"[0-9a-f]{64}",a[k])
+                       for k in hashes if k not in unreported)
+            or not all(type(a.get(k)) is int and a[k]>=0 for k in counts if k not in unreported)
+            or any(a.get(k) is not None for k in unreported)
             or a["max_tokens"]<=0
             or a["prompt_tokens"]!=a["uncached_prompt_tokens"]+a["cached_prompt_tokens"]
             or type(a.get("wall_s")) not in (int,float) or not math.isfinite(a["wall_s"]) or a["wall_s"]<0
             or a.get("stop_reason") not in ("end_turn","stop_sequence","max_tokens","model_context_window_exceeded")
-            or a.get("native_finish_reason") not in ("stop_token","stop_string","output_limit","context_capacity")
+            or a.get("native_finish_reason") not in (("stop","length") if basalt else
+                ("stop_token","stop_string","output_limit","context_capacity"))
             or a.get("reasoning_effort_sent") not in ("none","low","medium","high","xhigh")
             or a.get("application_validity_assessed") is not False):
         return unknown
-    receipt={k:a[k] for k in (*ids,*hashes,*counts,"wall_s","stop_reason",
-                             "native_finish_reason","reasoning_effort_sent","application_validity_assessed")}
+    receipt={k:a.get(k) for k in (*ids,*hashes,*counts,"wall_s","stop_reason",
+                             "native_finish_reason","reasoning_effort_sent","application_validity_assessed",
+                             *(("native_runtime",) if basalt else ()))}
     return {**unknown,"accounting_status":"native_terminal_retained",
             "completion_attempts":[receipt]}
 
@@ -265,18 +277,17 @@ MAX_CANDIDATE_SHARE = 0.1
 class ReviewEvidenceProvider:
     def __init__(self, *, media_path, contract, lifecycle, review_resource,
                  visual_resource, acoustic_resource, review_client,
-                 max_frames=6, visual_thinking_budget=1024, enabled=True,
+                 max_frames=6, visual_controls=None, enabled=True,
                  presentation_observations=None, source_track=None):
         if type(max_frames) is not int or not 3 <= max_frames <= 8:
             raise ValueError("Visual inspection frame limit must be 3..8")
-        if (type(visual_thinking_budget) is not int
-                or not 1024 <= visual_thinking_budget <= 4096):
-            raise ValueError("Invalid visual inspection thinking budget")
+        # The client carries the configured settings; a bounded experiment may state its own.
+        self.visual_controls = visual_controls or reasoning_uses.controls_for(review_client, "visual_evidence")
         self.path = Path(media_path) if media_path is not None else None
         self.contract = contract
         self.lifecycle = lifecycle
         if visual_resource is not None and (review_resource is None
-                or review_resource.adapter != "ninfer_qwen4" or visual_resource.adapter != "ninfer_qwen4"
+                or review_resource.adapter not in REASONING_ADAPTERS or visual_resource.adapter not in REASONING_ADAPTERS
                 or review_resource.fingerprint() != visual_resource.fingerprint()):
             raise ResourceLifecycleError("visual_resource_binding_mismatch", "Vision must share the configured review resource")
         self.review_resource = review_resource
@@ -284,7 +295,6 @@ class ReviewEvidenceProvider:
         self.acoustic_resource = acoustic_resource
         self.review_client = review_client
         self.max_frames = max_frames
-        self.visual_thinking_budget = visual_thinking_budget
         self.enabled = enabled
         source = contract.get("source") or {}
         self.media_sha = source.get("content_sha256")
@@ -298,14 +308,14 @@ class ReviewEvidenceProvider:
         if (visual_resource is not None and review_resource is not None
                 and visual_identity == review_resource.fingerprint()
                 and getattr(review_client, "execution_receipt", None) is not None):
-            visual_identity = review_client.execution_fingerprint
+            visual_identity = reasoning_uses.for_use(review_client, "visual_evidence").execution_fingerprint
         self.identity = {"policy": _POLICY, "media_sha256": self.media_sha,
                          "available": self.available, "enabled": enabled,
                          "selected_audio_stream":source.get("selected_audio_stream"),
                          "source_language":contract.get("source_language"),"duration_s":self.duration,
                          "visual_resource": visual_identity,
                          "acoustic_resource": acoustic_resource.fingerprint() if acoustic_resource else None,
-                         "max_frames": max_frames, "visual_thinking_budget": visual_thinking_budget}
+                         "max_frames": max_frames, "visual_controls": asdict(self.visual_controls)}
         # An admitted source-language track, aligned per native event at
         # recognition, answers caption reads for the events it covers.
         self.track = {}
@@ -758,13 +768,12 @@ class ReviewEvidenceProvider:
                 "dialogue captions at every occurrence. Keep their frame IDs separate unless the writing is "
                 "literally identical; never transfer one occurrence's caption to another occurrence.")
         def inspect(client):
-            return client.complete(messages=messages, max_tokens=self.visual_thinking_budget+2048,
-                temperature=0.0, thinking_budget=self.visual_thinking_budget, reasoning_effort="xhigh",
-                strict_reasoning_effort=True,
+            return client.complete(messages=messages, max_tokens=self.visual_controls.max_tokens,
+                temperature=0.0, **self.visual_controls.wire(include_retry=False),
                 response_format={"type": "json_schema", "schema": _VISUAL_SCHEMA})
         if self.review_resource is None or self.visual_resource.fingerprint() != self.review_resource.fingerprint():
             raise ResourceLifecycleError("visual_resource_binding_mismatch", "Vision must share the configured review resource")
-        response = inspect(self.review_client)
+        response = inspect(reasoning_uses.for_use(self.review_client, "visual_evidence"))
         try:
             observed = self._admit_visual_response(response, frames, reference_id, focus, stream_index)
             if caption_target is not None:
