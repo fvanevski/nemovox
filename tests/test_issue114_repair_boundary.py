@@ -55,7 +55,7 @@ def test_direct_candidate_is_never_admitted_and_unknown_ref_is_invalid():
             self.ref=ref
         def complete_without_recovery(self,**kwargs):
             self.calls+=1
-            assert kwargs["max_tokens"]==3072 and kwargs["thinking_budget"]==1024
+            assert kwargs["max_tokens"]==12288 and kwargs["thinking_budget"]==8192
             return R.q.fixture_reply({"result":{"allocation":{"r01":"Send the dispatch to Changning."},
                                                     "writing_refs":[self.ref]}})
     good=R.direct_case(Client("w01"),probes[0])

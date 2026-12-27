@@ -34,7 +34,7 @@ def test_every_built_in_use_is_valid_and_the_visual_limits_are_raised():
 def test_omitted_fields_and_uses_keep_their_built_in_values(tmp_path):
     review = {"translation_review": "qwen4_local"}
     uses = load(tmp_path, roles=review, reasoning={"term_consistency": {"effort": "low"}}).reasoning
-    assert uses.controls("term_consistency") == StageInference("low", 4096, 16384)
+    assert uses.controls("term_consistency") == StageInference("low", 16384, 24576)
     assert uses.uses["proposal"] is USES["proposal"]
     assert load(tmp_path, roles=review).reasoning.uses == dict(USES)
 
