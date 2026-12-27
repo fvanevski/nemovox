@@ -20,9 +20,13 @@ The worker itself configures VLLM_CACHE_ROOT, TRITON_CACHE_DIR,
 TORCHINDUCTOR_CACHE_DIR, FLASHINFER_WORKSPACE_BASE and CUDA_CACHE_PATH before engine imports;
 an operator shell export is not sufficient because worker launch clears the
 environment. The namespace is derived from the selected model/settings identity,
-actual worker interpreter and installed distribution versions, GPU/driver,
-compiler environment, relevant installed vLLM source and worker/backport code.
-Native library cache keys still apply. An identity change selects another
+actual worker interpreter and installed distribution versions, GPU/driver, the
+installed vLLM package, and the compilers with the environment they are found
+through. The worker always runs with the system `PATH` and takes its CUDA
+toolkit from `CUDA_HOME` (else `CUDA_PATH`, else the `nvcc` on the caller's `PATH`), so a new terminal, Studio, or a job that has already
+read video selects the same namespace. The kernel version, prompts and worker code
+do not select one: they cannot change compiled code. Native library cache keys
+still apply. An identity change selects another
 namespace, not a destructive cache purge. The compiler cache does not change
 generation settings or replace normal model and lease admission. Downloaded
 assets, HF_HOME, HOME, XDG_CACHE_HOME, requests, responses, job logs and temporary
@@ -48,15 +52,14 @@ free-memory admission; no forced KV-cache allocation or profiling bypass.
 Native vLLM may skip profiling only when its plan is applicable. Inspect actual
 native save/apply/miss diagnostics, not just directory presence.
 
-The exact-preimage Hy-MT3 compatibility overlay is now published atomically
-under the owner-private `nemovox/overlays/<content-key>/overlay/vllm/` directory.
-The key binds the complete installed package and expected patched bytes.
-Every reuse checks actual package content, not only the two patched source files;
-the installed package remains unmodified and the existing numerical and overflow
-proof is still required. A mismatched overlay is not executed. A compatible
-source change receives a new key. The overlay's package size is measured and
-retained separately from compiler-cache growth. Do not manually rewrite native
-compiler hashes, force AOT loads or pickle arbitrary functions.
+Checkpoint bytes are hashed once per installation. The worker records the
+device, inode, size, mtime and ctime of every hashed file, owner-only, under
+`nemovox/verified/<model-id>.json`, bound to the manifest digest. While all of
+them are unchanged, later jobs check the file inventory, types and sizes without
+reading the 17 GB again; any difference, or a missing or unreadable record,
+hashes everything. Batch receipts say which happened (`checkpoint_bytes`).
+Do not manually rewrite native compiler hashes, force AOT loads or pickle
+arbitrary functions.
 
 The selected default Hy-MT3 inference settings are unchanged. Earlier graph-mode diagnostics and their results are retained in the exact historical Git commits, not as runtime consumers or fixtures.
 

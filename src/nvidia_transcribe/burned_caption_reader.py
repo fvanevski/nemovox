@@ -36,7 +36,7 @@ from nvidia_transcribe.burned_caption_detection import (
     non_dialogue_literal,
 )
 from nvidia_transcribe import reasoning_uses, source_track
-from nvidia_transcribe.media import compute_file_sha256
+from nvidia_transcribe.media import DECODERS, compute_file_sha256
 from nvidia_transcribe.ninfer_messages_client import RequestNotSent, VerifiedNativeError, image_content_block
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.semantic_processing import unique_object
@@ -264,9 +264,9 @@ def extract_band_segments(
     by0 = max(0, int(math.floor(band_box[1] * height)) - max(4, height // 60))
     by1 = min(height, int(math.ceil(band_box[3] * height)) + max(4, height // 60))
 
-    def _frames():
+    def _frames(decoder):
         cmd = [
-            "ffmpeg", "-nostdin", "-v", "error", "-i", str(media), "-map", "0:V:0",
+            "ffmpeg", "-nostdin", "-v", "error", *decoder, "-i", str(media), "-map", "0:V:0",
             "-vf", f"fps={fps}:start_time=0:round=up,scale={width}:{height}:flags=area,format=gray",
             "-an", "-f", "rawvideo", "-threads", "1", "pipe:1",
         ]
@@ -284,16 +284,22 @@ def extract_band_segments(
                 if proc.poll() is None:
                     proc.kill()
 
-    with closing(_frames()) as frame_iter:
-        detected = _extract_band_runs(
-            frame_iter,
-            frame_width=width,
-            frame_height=height,
-            band_y0=by0,
-            band_y1=by1,
-            duration_s=duration_s,
-            fps=fps,
-        )
+    for decoder in DECODERS:
+        try:
+            with closing(_frames(decoder)) as frame_iter:
+                detected = _extract_band_runs(
+                    frame_iter,
+                    frame_width=width,
+                    frame_height=height,
+                    band_y0=by0,
+                    band_y1=by1,
+                    duration_s=duration_s,
+                    fps=fps,
+                )
+            break
+        except (ValueError, subprocess.CalledProcessError):
+            if not decoder:
+                raise
 
     rows = []
     for seg, img in detected:

@@ -11,7 +11,7 @@ import time
 from nvidia_transcribe.selected_models import (MT, PACKAGES, WORKER_PYTHON, admit_mt, assert_unchanged,
     digest, file_sha, private_read, require)
 from nvidia_transcribe.specialist_prompts import tokenized
-from nvidia_transcribe.specialist_cache import configure_cache, CACHE_ROOT, installed_vllm, prepare_stable_overlay
+from nvidia_transcribe.specialist_cache import configure_cache, verified_record
 from nvidia_transcribe.specialist_profiles import execution_settings, execution_identity
 
 def write_private(path,doc):
@@ -30,20 +30,8 @@ def run(payload,root):
             and payload["settings"]==s,"selected_worker_settings")
     versions={k:md.version(k) for k in PACKAGES}
     require(versions==PACKAGES,"selected_worker_packages")
-    identity=admit_mt(adapter,payload["checkpoint_path"],payload["metadata_path"])
+    identity,hashed=admit_mt(adapter,payload["checkpoint_path"],payload["metadata_path"],verified_record(adapter))
     cache_receipt=configure_cache(adapter,versions,root,settings=s)
-    # Use the exact previously tested private backport when needed; do not
-    # modify installed packages or silently select eager execution.
-    overlay=None;rope=None
-    if spec["rope_fix"]:
-        from nvidia_transcribe.specialist_rope import prove_rope
-        dest,overlay=prepare_stable_overlay(CACHE_ROOT,installed_vllm(),cache_receipt["vllm_package_sha256"])
-        if dest:
-            sys.path.insert(0,str(dest))
-            os.environ["PYTHONPATH"]=str(dest)+os.pathsep+os.environ["PYTHONPATH"]
-        rope=prove_rope(payload["checkpoint_path"],s["max_model_len"])
-        require(rope["base_sha256"]==overlay["base_sha256"] and rope["utils_sha256"]==overlay["utils_sha256"],
-                "selected_rope_identity")
     import torch
     require(torch.cuda.is_available() and torch.cuda.device_count()==1
             and torch.cuda.get_device_capability(0)==(12,0) and torch.version.cuda=="13.0",
@@ -105,7 +93,7 @@ def run(payload,root):
             "identity":payload["identity"],"settings":s,"packages":versions,
             "device":"cuda:0","compute_capability":"12.0","torch_cuda":torch.version.cuda,
             "worker_sha256":file_sha(__file__),"python_sha256":file_sha(sys.executable),
-            "quantization_sha256":digest(quant),"architecture":arch,"rope_proof":rope,"overlay":overlay,
+            "quantization_sha256":digest(quant),"architecture":arch,"checkpoint_bytes":"hashed" if hashed else "unchanged_since_hashed",
             "compiler_cache":cache_receipt,"effective_graph":effective_graph,
             "diagnostic_graph_mode":profile,
             "batch_load_s":load_s,"batch_infer_s":infer_s,

@@ -19,14 +19,14 @@ when to send one, using the highest available evidence tier:
     to the owned reasoning resource, which may propose same-sounding
     characters for a name or coined term. A proposal is a hypothesis: it is
     admitted only with an identical reading, and only the recognizer's own
-    hinted pass can put it in the transcript.
+    hinted reading can put it in the transcript.
 
-A second whole-recording request runs only when a tier yields a hotword. The
+A hint can only replace a same-sounding first-pass spelling of a hotword, so
+the first-pass text shows where it could matter. Only those events are
+recognized again, as padded clips in one batch with the hotwords. The
 recognizer still decides every event from audio; a hint is context, never an
-observation. The first pass is retained, and a failed hinted pass falls back
-to it with an explicit receipt. A completed hinted pass is adopted whole: event
-count is not a quality signal (a hint can change how non-dialogue audio such as
-song lyrics is segmented), and any corrected name is a useful result.
+observation. The first pass is retained, and failed hinted recognition falls
+back to it with an explicit receipt.
 
 An adopted name whose characters admit more than one reading also gets a
 romanization built from the reading the first pass heard. It reaches
@@ -45,6 +45,7 @@ import subprocess
 import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Callable
 
 from nvidia_transcribe import reasoning_uses, series_glossary, source_track
@@ -779,17 +780,18 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
 
 # --- splicing the hinted pass into the first pass --------------------------------
 #
-# recognition-hint-splice/v1 (declared before qualification): the first pass is
-# the recording. A hinted-pass reading is taken only where the hinted pass
-# writes a hotword over first-pass characters with the same reading (zh:
-# per-character toneless pinyin; ja: kana), inside one first-pass event that
-# overlaps the hinted event in time. Everything else the hinted pass changed
-# (other words, punctuation, segmentation, removed events) keeps the first pass.
-# A hinted-only event is recorded, never added: its speaker label belongs to
-# another generation and has no mapping to first-pass labels. Title marks the
-# recognizer put around a hotword are kept only where the track writes them.
+# recognition-hint-splice/v2: the first pass is the recording. A clip's reading
+# is taken only where the clip writes a hotword over first-pass characters with
+# the same reading (zh: per-character toneless pinyin; ja: kana), inside one
+# first-pass event that overlaps the clip's event in time. Everything else a
+# clip hears differently (other words, punctuation, segmentation, missing or
+# extra events) keeps the first pass. Title marks the recognizer put around a
+# hotword are kept only where the track writes them.
 
-SPLICE_POLICY = "recognition-hint-splice/v1"
+SPLICE_POLICY = "recognition-hint-splice/v2"
+CLIP_DIR = "asr-hinted"
+CLIP_PAD_S = 8.0               # context on each side; 2 s lost names that 8 s and a full pass kept
+CLIP_RATE = 16000
 _MARKS = (("《", "》"), ("〈", "〉"), ("「", "」"), ("『", "』"), ("“", "”"))
 
 
@@ -826,44 +828,147 @@ def _overlap(a, b):
     return None not in (s1, e1, s2, e2) and min(e1, e2) > max(s1, s2)
 
 
-def splice(first: dict[str, Any], hinted: dict[str, Any], hotwords, language: str,
-           cues=()) -> dict[str, Any]:
-    """The first-pass recording with supported hotword readings from the hinted pass."""
-    rows, hrows = first["utterances"], hinted["utterances"]
-    A, a_owner, a_raw = _owned(rows)
-    B, b_owner, _ = _owned(hrows)
-    opcodes = difflib.SequenceMatcher(None, A, B, autojunk=False).get_opcodes()
+def candidate_events(rows, hotwords, language: str) -> dict[int, list[str]]:
+    """Events, by index, holding a same-sounding first-pass spelling of a hotword.
+
+    These are the only events a hinted reading may change, so recognizing any
+    other part of the recording again cannot alter the result.
+    """
+    chars, owner, _ = _owned(rows)
+    found: dict[int, list[str]] = {}
+    for word in dict.fromkeys(_normal(h["text"] if isinstance(h, dict) else h) for h in hotwords):
+        # A kana spelling can be several times longer than the kanji it stands for.
+        sizes = (len(word),) if language == "zh" else range(1, 3 * len(word) + 3)
+        for size in sizes:
+            for i in range(len(chars) - size + 1):
+                if owner[i] == owner[i + size - 1] and same_sound(word, chars[i:i + size], language):
+                    words = found.setdefault(owner[i], [])
+                    if word not in words:
+                        words.append(word)
+    return found
+
+
+def clip_windows(rows, hotwords, language: str, duration_s: float) -> list[dict[str, Any]]:
+    """Padded, merged sample windows around the timed candidate events."""
+    total = int(duration_s * CLIP_RATE)
+    merged: list[list] = []
+    for k in sorted((k for k in candidate_events(rows, hotwords, language)
+                     if None not in (rows[k].get("source_start"), rows[k].get("source_end"))),
+                    key=lambda k: rows[k]["source_start"]):
+        lo = max(0, int((rows[k]["source_start"] - CLIP_PAD_S) * CLIP_RATE))
+        hi = min(total, int((rows[k]["source_end"] + CLIP_PAD_S) * CLIP_RATE))
+        if lo >= hi:
+            continue
+        if merged and lo <= merged[-1][1]:
+            merged[-1][1] = max(hi, merged[-1][1])
+            merged[-1][2].append(rows[k]["id"])
+        else:
+            merged.append([lo, hi, [rows[k]["id"]]])
+    return [{"id": f"w{lo:010d}-{hi:010d}", "start_sample": lo, "end_sample": hi, "candidate_event_ids": ids}
+            for lo, hi, ids in merged]
+
+
+def recognize_clips(media_path, windows, *, source: dict[str, Any], hotwords, output_dir: Path, resource,
+                    lifecycle, language: str, audio_stream_index: int, resume: bool) -> list[dict[str, Any]]:
+    """Recognize the windows with the hotwords, in one batch under one model load."""
+    from nvidia_transcribe.media import compute_file_sha256, extract_wav_segment
+    from nvidia_transcribe.moss_recording import SUPPLEMENTARY_ATTEMPT_LATCH, process_moss_supplementary_batch
+    from nvidia_transcribe.source_recovery_runtime import pcm_slice
+
+    output_dir = Path(output_dir)
+    crops = {w["id"]: output_dir / w["id"] / "crop.wav" for w in windows}
+    if not (resume and all(p.is_file() for p in crops.values())):
+        if compute_file_sha256(Path(media_path)) != source["content_sha256"]:
+            raise ValueError("Media changed since the first recognition pass")
+        with TemporaryDirectory(prefix="parent-pcm-", dir=_made(output_dir)) as temp:
+            parent = Path(temp) / "recording.wav"
+            extract_wav_segment(media_path, start_s=0, duration_s=source["duration_s"], out_wav=parent,
+                                audio_stream_index=audio_stream_index)
+            for w in windows:
+                pcm_slice(parent, crops[w["id"]], w["start_sample"], w["end_sample"])
+    items = [{"id": w["id"], "crop_path": crops[w["id"]], "output_dir": output_dir / w["id"] / "recognition",
+              "expected_duration_s": (w["end_sample"] - w["start_sample"]) / CLIP_RATE,
+              "crop_sha256": compute_file_sha256(crops[w["id"]])} for w in windows]
+
+    def outcome(item):
+        """What this clip's folder records: a published result or an unresolved attempt."""
+        files = (item["output_dir"] / name for name in ("manifest.json", SUPPLEMENTARY_ATTEMPT_LATCH))
+        return [p.stat().st_mtime_ns if p.is_file() else None for p in files]
+
+    def recognized(again):
+        return process_moss_supplementary_batch(items, resource=resource, lifecycle=lifecycle,
+                                                source_language=language, resume=again, hotwords=hotwords)["items"]
+    before = {i["id"]: outcome(i) for i in items}
+    error = None
+    try:
+        results = recognized(resume)
+    except (RuntimeError, ValueError) as exc:
+        # Once the worker was started, every clip is published or unresolved, and
+        # reading that back starts nothing. Use it now, as a rerun would.
+        if not all(any(now := outcome(i)) and (resume or now != before[i["id"]]) for i in items):
+            raise
+        error = f"{type(exc).__name__}: {exc}"
+        results = recognized(True)
+    return [{**w, "contract": results[w["id"]]["contract"], "unresolved": results[w["id"]].get("reason"),
+             "error": error,
+             "resume": "computed" if outcome(i) != before[w["id"]] else "reused"} for w, i in zip(windows, items)]
+
+
+def _made(path: Path) -> Path:
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def splice(first: dict[str, Any], clips, hotwords, language: str, cues=()) -> dict[str, Any]:
+    """The first-pass recording with supported hotword readings from the hinted clips."""
+    rows = first["utterances"]
     # Longest first, ties in admission order: this list is part of the recording identity.
     words = sorted(dict.fromkeys(filter(None, (_normal(h["text"] if isinstance(h, dict) else h) for h in hotwords))),
                    key=len, reverse=True)
     track = "".join(c["text"] for c in cues if not c.get("card"))
     edits: dict[int, list] = {}
-    taken: set[int] = set()
-    spliced = []
-    for word in words:
-        p = B.find(word)
-        while p >= 0:
-            q = p + len(word)
-            span = _a_span(opcodes, p, q)
-            if span is not None:
-                a0, a1 = span
-                k, hk = a_owner[a0], b_owner[p]
-                heard = A[a0:a1]
-                if (a_owner[a1 - 1] == k and b_owner[q - 1] == hk and not taken & set(range(a0, a1))
-                        and same_sound(word, heard, language) and _overlap(rows[k], hrows[hk])):
-                    marks = next(((o, c) for o, c in _MARKS if o + word + c in track), ("", ""))
-                    start, end = a_raw[a0], a_raw[a1 - 1] + 1
-                    text = rows[k]["source_text"]
-                    # The first pass may already enclose the span in the same marks.
-                    present = bool(marks[0]) and text[start - 1:start] == marks[0] and text[end:end + 1] == marks[1]
-                    if present:
-                        marks = ("", "")
-                    edits.setdefault(k, []).append((start, end, marks[0] + word + marks[1]))
-                    taken.update(range(a0, a1))
-                    spliced.append({"event_id": rows[k]["id"], "hinted_event_id": hrows[hk]["id"],
-                                    "hotword": word, "first_reading": heard,
-                                    "title_marks": "first_pass" if present else "track" if marks[0] else "not_in_track"})
-            p = B.find(word, p + 1)
+    spliced, ledger_clips = [], []
+    for clip in clips:
+        lo, hi = clip["start_sample"] / CLIP_RATE, clip["end_sample"] / CLIP_RATE
+        contract = clip["contract"]
+        ledger_clips.append({**{k: clip[k] for k in ("id", "start_sample", "end_sample", "candidate_event_ids")},
+                             "recording_sha256": digest(contract) if contract is not None else None,
+                             **({"unresolved": clip["unresolved"]} if clip.get("unresolved") else {})})
+        if contract is None:
+            continue
+        # Clip events are timed from the clip's own start.
+        hrows = [{**h, **{k: None if h[k] is None else h[k] + lo for k in ("source_start", "source_end")}}
+                 for h in contract["utterances"]]
+        inside = [k for k, row in enumerate(rows) if _overlap(row, {"source_start": lo, "source_end": hi})]
+        A, a_owner, a_raw = _owned([rows[k] for k in inside])
+        B, b_owner, _ = _owned(hrows)
+        opcodes = difflib.SequenceMatcher(None, A, B, autojunk=False).get_opcodes()
+        taken: set[int] = set()
+        for word in words:
+            p = B.find(word)
+            while p >= 0:
+                q = p + len(word)
+                span = _a_span(opcodes, p, q)
+                if span is not None:
+                    a0, a1 = span
+                    k, hrow, heard = inside[a_owner[a0]], hrows[b_owner[p]], A[a0:a1]
+                    if (a_owner[a1 - 1] == a_owner[a0] and b_owner[q - 1] == b_owner[p]
+                            and not taken & set(range(a0, a1))
+                            and same_sound(word, heard, language) and _overlap(rows[k], hrow)):
+                        marks = next(((o, c) for o, c in _MARKS if o + word + c in track), ("", ""))
+                        start, end = a_raw[a0], a_raw[a1 - 1] + 1
+                        text = rows[k]["source_text"]
+                        # The first pass may already enclose the span in the same marks.
+                        present = bool(marks[0]) and text[start - 1:start] == marks[0] and text[end:end + 1] == marks[1]
+                        if present:
+                            marks = ("", "")
+                        edits.setdefault(k, []).append((start, end, marks[0] + word + marks[1]))
+                        taken.update(range(a0, a1))
+                        spliced.append({"event_id": rows[k]["id"], "clip_id": clip["id"],
+                                        "clip_event_id": hrow["id"], "hotword": word, "first_reading": heard,
+                                        "title_marks": "first_pass" if present else
+                                                       "track" if marks[0] else "not_in_track"})
+                p = B.find(word, p + 1)
     out_rows = []
     for k, row in enumerate(rows):
         if k not in edits:
@@ -872,30 +977,15 @@ def splice(first: dict[str, Any], hinted: dict[str, Any], hotwords, language: st
         text = row["source_text"]
         for start, end, new in sorted(edits[k], reverse=True):
             text = text[:start] + new + text[end:]
-        events = [x for x in spliced if x["event_id"] == row["id"]]
-        hinted_ids = list(dict.fromkeys(x["hinted_event_id"] for x in events))
         out_rows.append({**row, "source_text": text, "recognition_splice": {
-            "policy": SPLICE_POLICY, "first_text": row["source_text"], "hinted_event_ids": hinted_ids,
-            "hotwords": [x["hotword"] for x in events]}})
-    kept = []
-    for op, i1, i2, j1, j2 in opcodes:
-        if op != "equal" and (i1 == i2 or not set(range(i1, i2)) <= taken):
-            kept.append({"op": op, "first_event_ids": list(dict.fromkeys(
-                             rows[a_owner[i]]["id"] for i in range(i1, i2))),
-                         "hinted_event_ids": list(dict.fromkeys(hrows[b_owner[j]]["id"] for j in range(j1, j2)))})
-    only = []
-    for hrow in hrows:
-        if not any(_overlap(hrow, row) for row in rows):
-            text = _normal(hrow["source_text"])
-            supported = any(not c.get("card") and _overlap(hrow, {"source_start": c["start"], "source_end": c["end"]})
-                            and text and text in _normal(c["text"]) for c in cues)
-            only.append({"hinted_event_id": hrow["id"], "interval": [hrow.get("source_start"), hrow.get("source_end")],
-                         "text": hrow["source_text"], "track_supported": supported,
-                         "status": "not_added_unmapped_speaker"})
-    ledger = {"policy": SPLICE_POLICY, "first_pass_sha256": digest(first), "hinted_sha256": digest(hinted),
-              "hotwords": words, "spliced": spliced, "kept_first_regions": kept, "hinted_only_events": only,
-              "counts": {"spliced": len(spliced), "spliced_events": len(edits),
-                         "kept_first_regions": len(kept), "hinted_only_events": len(only)}}
+            "policy": SPLICE_POLICY, "first_text": row["source_text"],
+            "hotwords": [x["hotword"] for x in spliced if x["event_id"] == row["id"]]}})
+    ledger = {"policy": SPLICE_POLICY, "first_pass_sha256": digest(first), "hotwords": words,
+              "clips": ledger_clips, "spliced": spliced,
+              "counts": {"clips": len(ledger_clips),
+                         "candidate_events": sum(len(c["candidate_event_ids"]) for c in ledger_clips),
+                         "unresolved_clips": sum(c["recording_sha256"] is None for c in ledger_clips),
+                         "spliced": len(spliced), "spliced_events": len(edits)}}
     result = {**first, "utterances": out_rows,
               "native_dialogue": {**first["native_dialogue"], "recognition_hotwords": words,
                                   "recognition_splice": ledger}}
@@ -905,12 +995,13 @@ def splice(first: dict[str, Any], hinted: dict[str, Any], hotwords, language: st
 
 
 def recognize(media_path, *, output_dir: Path, policy: str, language: str | None,
-              run_pass: Callable[..., dict[str, Any]], resume: bool, root: Path | None = None,
+              run_pass: Callable[..., dict[str, Any]],
+              run_clips: Callable[..., list[dict[str, Any]]], resume: bool, root: Path | None = None,
               text_client: Callable[[], Any] | None = None,
               first: dict[str, Any] | None = None, first_dir: Path | None = None,
               burned_caption_provider: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None,
               ) -> tuple[dict[str, Any], dict[str, Any] | None, list[Path]]:
-    """First pass, then a hinted pass only when a tier yields hotwords.
+    """First pass, then hinted clips only where a tier's hotwords could apply.
 
     Returns the admitted recording contract, the hint receipt (None when the
     mechanism does not apply) and the recording directories it depends on.
@@ -919,7 +1010,7 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
     # A retained native recording (Studio's process-media step) is the first pass.
     first_dir = Path(first_dir) if first is not None else output_dir / "asr"
     if first is None:
-        first = run_pass(output_dir=first_dir, hotwords=())["contract"]
+        first = run_pass(output_dir=first_dir)["contract"]
     if policy == "off" or not supported(language):
         return first, None, [first_dir]
     receipt_path = output_dir / PLAN_NAME
@@ -958,27 +1049,38 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
         _align_admitted_track(first, media_path, receipt, receipt_path, output_dir, language)
         return first, receipt, [first_dir]
     words = list(dict.fromkeys(h["text"] for h in receipt["hotwords"]))
+    clip_dir = output_dir / CLIP_DIR
+    duration = first["native_dialogue"]["decoded_duration_s"]
+    windows = clip_windows(first["utterances"], receipt["hotwords"], language, duration)
     try:
-        hinted = run_pass(output_dir=output_dir / "asr-hinted", hotwords=tuple(words))["contract"]
+        clips = run_clips(windows, first=first, output_dir=clip_dir, hotwords=tuple(words)) if windows else []
     except (RuntimeError, ValueError) as exc:
-        receipt.update(status="fallback_first_pass", reason=f"hinted pass failed: {type(exc).__name__}: {exc}")
+        receipt.update(status="fallback_first_pass", reason=f"hinted clips failed: {type(exc).__name__}: {exc}")
         _align_admitted_track(first, media_path, receipt, receipt_path, output_dir, language)
         return first, receipt, [first_dir]
     cues, cue_error = _admitted_cues(media_path, receipt, language, output_dir=output_dir)
-    adopted = splice(first, hinted, receipt["hotwords"], language, cues or ())
+    adopted = splice(first, clips, receipt["hotwords"], language, cues or ())
     ledger = adopted["native_dialogue"]["recognition_splice"]
-    receipt.update(status="hinted_spliced", hinted_sha256=digest(hinted), spliced_sha256=digest(adopted),
-                   event_counts=[len(first["utterances"]), len(hinted["utterances"])],
-                   splice_counts=ledger["counts"],
+    receipt.pop("reason", None)
+    receipt.update(status="hinted_spliced", spliced_sha256=digest(adopted), splice_counts=ledger["counts"],
+                   clip_audio_s=round(sum(w["end_sample"] - w["start_sample"] for w in windows) / CLIP_RATE, 3),
                    name_readings=name_readings(first["utterances"], receipt["hotwords"], language))
-    if identity is not None and episode is not None:
+    # Not part of the ledger: a rerun reads the same clips back without the error.
+    error = next((c["error"] for c in clips if c.get("error")), None)
+    if error:
+        receipt["clip_error"] = error
+    if ledger["counts"]["unresolved_clips"]:
+        # Too few names here is no reason to replace what this episode recorded before.
+        receipt["series_harvest"] = {"status": "skipped_unresolved_clips"}
+    elif identity is not None and episode is not None:
         try:
             receipt["series_harvest"] = harvest(identity, episode, adopted["utterances"], receipt["hotwords"], root)
         except (OSError, ValueError) as exc:
             receipt["series_harvest"] = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
     _align_admitted_track(adopted, media_path, receipt, receipt_path, output_dir, language,
                           cues=cues, cue_error=cue_error)
-    return adopted, receipt, [first_dir, output_dir / "asr-hinted"]
+    return adopted, receipt, [first_dir, *(clip_dir / c["id"] / "recognition" for c in clips
+                                           if c["contract"] is not None)]
 
 
 def read_burned_caption_track(output_dir, track):

@@ -798,18 +798,38 @@ def recording_call(fn, *args, **kwargs):
         except (OSError, ValueError, TypeError):
             pass
         raise
-    if result.get("resume") == "computed":
+    _bind_recording(scope, result.get("resume"))
+    return result
+
+
+def _bind_recording(scope, resume):
+    root = scope.root
+    raw_path = root / "native-dialogue.raw.json"
+    if resume == "computed":
         scope.bind(raw_path, "native_observation", "generated")
         scope.bind(root / "recording.contract.json", "recording", "generated",
                    inputs=[scope.retain(raw_path, "native_observation")])
         scope.bind(root / "manifest.json", "recording_manifest", "generated",
                    inputs=[scope.retain(root / "recording.contract.json", "recording"),
                            scope.retain(raw_path, "native_observation")])
-    if result.get("resume") in ("computed", "reused"):
+    if resume in ("computed", "reused"):
         # A transcript is a projection; never reattribute a reused recording.
         scope.bind(root / "transcript.txt", "source_transcript", "projection",
                    inputs=[scope.retain(root / "recording.contract.json", "recording")])
-    return result
+
+
+def recording_clips_call(fn, media, windows, **kwargs):
+    """Bind each recognized clip as its own recording."""
+    config = effective_digest(
+        {"source_language": kwargs["language"], "audio_stream": kwargs["audio_stream_index"],
+         "supplementary": True, "hotwords": list(kwargs["hotwords"])}, {"asr": kwargs["resource"]})
+    scopes = {w["id"]: Scope(Path(kwargs["output_dir"]) / w["id"] / "recognition", "recording", fn,
+                             effective_config_sha256=config) for w in windows}
+    clips = fn(media, windows, **kwargs)
+    for clip in clips:
+        if clip["contract"] is not None:
+            _bind_recording(scopes[clip["id"]], clip["resume"])
+    return clips
 
 
 _EXPORT_KINDS = {"source_transcript": "source_transcript", "recording_contract": "recording",

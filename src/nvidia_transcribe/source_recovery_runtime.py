@@ -243,11 +243,17 @@ def pcm_slice(parent,target,lo,hi):
     if len(data)!=(hi-lo)*2:
         raise ValueError("Truncated source crop")
     target.parent.mkdir(parents=True,exist_ok=True)
-    with wave.open(str(target),"wb") as f:
-        f.setnchannels(1)
-        f.setsampwidth(2)
-        f.setframerate(policy.RATE)
-        f.writeframes(data)
+    # Publish whole: an interrupted write must not be reused as a complete crop.
+    tmp=target.with_name("."+target.name+".tmp")
+    try:
+        with wave.open(str(tmp),"wb") as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(policy.RATE)
+            f.writeframes(data)
+        os.replace(tmp,target)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _loop_text(text):

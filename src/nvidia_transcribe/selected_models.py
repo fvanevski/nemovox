@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import stat
 import os
+import tempfile
 
 # Fixed admitted model identities/settings; changes require fresh qualification.
 _SPEC = json.loads(r'''{
@@ -54,7 +55,6 @@ _SPEC = json.loads(r'''{
           ]
         }
       },
-      "rope_fix": false,
       "publisher_code": false
     },
     "plamo_worker": {
@@ -76,7 +76,6 @@ _SPEC = json.loads(r'''{
         "cpu_offload_gb": 0,
         "enforce_eager": false
       },
-      "rope_fix": false,
       "publisher_code": true
     }
   },
@@ -140,10 +139,12 @@ def safe_name(name):
     return isinstance(name,str) and bool(name) and all(
         part not in {"",".","..",BOOKKEEPING} and "\\" not in part for part in name.split("/"))
 
-def verify_file(path, row):
+def verify_file(path, row, *, content=True):
     require(path.is_file() and not path.is_symlink() and path.stat().st_nlink==1
             and path.stat().st_size == row["size_bytes"],
             "file_size_or_type")
+    if not content:
+        return
     sha = row["lfs_sha256"]
     if sha is not None:
         require(hexid(sha) and file_sha(path) == sha, "lfs_content_mismatch")
@@ -156,7 +157,7 @@ def verify_file(path, row):
                 h.update(chunk)
         require(h.hexdigest() == row["git_blob_sha1"], "git_blob_mismatch")
 
-def verify_tree(root, artifact):
+def verify_tree(root, artifact, *, content=True):
     root = Path(root)
     require(root.is_dir() and not root.is_symlink() and root.resolve()==root.absolute(), "artifact_root")
     expected = {f["path"]:f for f in artifact["files"]}
@@ -168,14 +169,21 @@ def verify_tree(root, artifact):
             continue
         require(f.is_file() and rel in expected, "unexpected_artifact_file")
         actual.add(rel)
-        verify_file(f,expected[rel])
+        verify_file(f,expected[rel],content=content)
     require(actual == set(expected), "artifact_incomplete")
     return {"id":artifact["id"],"manifest_sha256":artifact["manifest_sha256"],
             "selected_bytes":artifact["selected_bytes"],"path":str(root),"verified":True}
 
 
-def admit_mt(adapter, checkpoint, metadata):
-    """Authenticate only the selected artifact, not retired QE dependencies."""
+def admit_mt(adapter, checkpoint, metadata, record):
+    """Authenticate only the selected artifact, not retired QE dependencies.
+
+    The checkpoint's bytes are hashed once per installation. ``record`` keeps
+    the exact file identities (device, inode, size, mtime, ctime) that were
+    hashed; any difference hashes everything again. The file inventory, types
+    and sizes are checked every time. Returns the identities and whether the
+    bytes were hashed now.
+    """
     spec=MT[adapter]
     path=Path(metadata)
     before=stat_identity(path)
@@ -195,9 +203,21 @@ def admit_mt(adapter, checkpoint, metadata):
     require(len(names)==len(set(names)) and all(safe_name(n) for n in names),"selected_manifest_path")
     root=Path(checkpoint)
     identities={str(root/n):stat_identity(root/n) for n in names}
-    verify_tree(root,a)
+    record=Path(record)
+    proof={"schema":"nemovox-verified-checkpoint/v1","manifest_sha256":a["manifest_sha256"],"files":identities}
+    try:known=private_read(record)==proof
+    except (FileNotFoundError,ValueError):known=False
+    verify_tree(root,a,content=not known)
     require(all(stat_identity(p)==s for p,s in identities.items()),"selected_mt_asset_changed")
-    return identities
+    if not known:
+        fd,name=tempfile.mkstemp(prefix="."+record.name+".",dir=record.parent)
+        try:
+            with os.fdopen(fd,"w",encoding="utf-8") as f:
+                json.dump(proof,f);f.flush();os.fsync(f.fileno())
+            os.replace(name,record)
+        finally:
+            if os.path.exists(name):os.unlink(name)
+    return identities,not known
 
 def selected_identity(adapter):
     if adapter in MT:

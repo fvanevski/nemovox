@@ -21,6 +21,10 @@ from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
 from nvidia_transcribe.subtitle_pipeline import _format_canonical_transcript
 
 
+def no_clips(*args, **kwargs):
+    pytest.fail("no event holds a same-sounding spelling of a hotword")
+
+
 def _contract(utterances: list[dict], *, language: str = "zh") -> dict:
     return {
         "schema_version": "nemovox-recording/v1",
@@ -150,7 +154,7 @@ def test_agreement_below_limit_rejects_burned_captions(tmp_path: Path):
             output_dir=tmp_path,
             policy="auto",
             language="zh",
-            run_pass=lambda **kw: {"contract": first},
+            run_pass=lambda **kw: {"contract": first}, run_clips=no_clips,
             resume=False,
             first=first,
             first_dir=tmp_path / "asr",
@@ -182,7 +186,7 @@ def test_resume_rejects_a_burned_caption_plan_from_before_text_normalization(tmp
     with pytest.raises(ValueError, match="Burned-caption text policy changed"):
         recognition_hints.recognize(
             tmp_path / "ep.mp4", output_dir=tmp_path, policy="auto", language="zh",
-            run_pass=unexpected_pass, resume=True, first=first, first_dir=tmp_path / "asr",
+            run_pass=unexpected_pass, run_clips=unexpected_pass, resume=True, first=first, first_dir=tmp_path / "asr",
         )
 
 
@@ -196,7 +200,7 @@ def test_resume_reuses_current_burned_caption_plan_and_alignment(tmp_path: Path)
     reader = _reader_result(captions, output_dir=tmp_path)
     inputs = dict(
         output_dir=tmp_path, policy="auto", language="zh", first=first,
-        first_dir=tmp_path / "asr", run_pass=lambda **kw: {"contract": first},
+        first_dir=tmp_path / "asr", run_pass=lambda **kw: {"contract": first}, run_clips=no_clips,
     )
     with patch.object(recognition_hints, "source_tracks", return_value=[]):
         recognition_hints.recognize(
@@ -247,7 +251,7 @@ def test_one_caption_spanning_two_events_and_two_captions_within_one_event(tmp_p
             output_dir=tmp_path,
             policy="auto",
             language="zh",
-            run_pass=lambda **kw: {"contract": first},
+            run_pass=lambda **kw: {"contract": first}, run_clips=no_clips,
             resume=False,
             first=first,
             first_dir=tmp_path / "asr",
@@ -342,7 +346,7 @@ def test_behaviour_without_captions_unchanged(tmp_path: Path):
             output_dir=tmp_path / "with_provider",
             policy="auto",
             language="zh",
-            run_pass=lambda **kw: {"contract": first},
+            run_pass=lambda **kw: {"contract": first}, run_clips=no_clips,
             resume=False,
             first=first,
             first_dir=tmp_path / "asr",
@@ -353,7 +357,7 @@ def test_behaviour_without_captions_unchanged(tmp_path: Path):
             output_dir=tmp_path / "without_provider",
             policy="auto",
             language="zh",
-            run_pass=lambda **kw: {"contract": first},
+            run_pass=lambda **kw: {"contract": first}, run_clips=no_clips,
             resume=False,
             first=first,
             first_dir=tmp_path / "asr",

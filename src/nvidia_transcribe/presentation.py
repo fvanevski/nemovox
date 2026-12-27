@@ -294,7 +294,8 @@ def scene_cuts(metadata: str, start: float):
     return times, cuts
 
 
-def observe_media(path: str | Path, source: dict, *, max_samples: int = 24, intervals=()) -> dict:
+def observe_media(path: str | Path, source: dict, *, max_samples: int = 24, intervals=(),
+                  cancelled=lambda: False) -> dict:
     """Bounded, explicit video-only acquisition from an admitted media path.
 
     Uniform samples cover the whole recording. When source occurrence
@@ -357,6 +358,8 @@ def observe_media(path: str | Path, source: dict, *, max_samples: int = 24, inte
                    "-f","rawvideo","-pix_fmt","gray","-"], capture_output=True, timeout=30, check=True)
             return done.stdout, done.stderr.decode("utf-8", "replace")
         def sample(t):
+            if cancelled():
+                return None
             try:
                 raw = grab(t)[0][:sw*sh]
                 return {"time_s":t, "grayscale_frame_sha256":hashlib.sha256(raw).hexdigest(),
@@ -364,6 +367,8 @@ def observe_media(path: str | Path, source: dict, *, max_samples: int = 24, inte
             except (OSError,subprocess.SubprocessError,ValueError):
                 return None
         def window(target):
+            if cancelled():
+                return None
             onset, middle = target
             try:
                 a = max(0., round(onset - WINDOW_BEFORE_S, 3))
