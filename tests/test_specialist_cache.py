@@ -162,7 +162,14 @@ def test_the_toolkit_is_found_without_cuda_home(tmp_path, monkeypatch):
     nvcc.chmod(0o755)
     monkeypatch.delenv("CUDA_HOME", raising=False)
     monkeypatch.delenv("CUDA_PATH", raising=False)
-    monkeypatch.setenv("PATH", str(nvcc.parent))
+    shim = tmp_path / "shims" / "nvcc"
+    shim.parent.mkdir()
+    (tmp_path / "sccache").write_text("#!/bin/sh\n")
+    (tmp_path / "sccache").chmod(0o755)
+    shim.symlink_to(tmp_path / "sccache")
+    monkeypatch.setenv("PATH", str(shim.parent))
+    assert specialist_runtime.cuda_home() is None
+    monkeypatch.setenv("PATH", f"{shim.parent}:{nvcc.parent}")
     assert specialist_runtime.cuda_home() == str(tmp_path / "cuda")
     monkeypatch.setenv("CUDA_PATH", "/other")
     assert specialist_runtime.cuda_home() == "/other"

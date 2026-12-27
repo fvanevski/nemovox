@@ -50,9 +50,13 @@ def _cleanup(unit,sampler,root,*,port=None):
 
 def cuda_home():
     """The CUDA toolkit the worker compiles with, which its fixed PATH may not reach."""
-    nvcc=shutil.which("nvcc")
-    return (os.environ.get("CUDA_HOME") or os.environ.get("CUDA_PATH")
-            or (str(Path(nvcc).resolve().parents[1]) if nvcc else None))
+    named=os.environ.get("CUDA_HOME") or os.environ.get("CUDA_PATH")
+    if named:return named
+    for folder in os.environ.get("PATH","").split(os.pathsep):
+        nvcc=shutil.which("nvcc",path=folder) if folder else None
+        # A compiler-cache shim named nvcc resolves to another program.
+        if nvcc and Path(nvcc).resolve().name=="nvcc":return str(Path(nvcc).resolve().parents[1])
+    return None
 
 
 def _worker_argv(resource,root):

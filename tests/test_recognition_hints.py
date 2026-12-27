@@ -796,6 +796,7 @@ def test_a_crashed_clip_run_keeps_its_finished_clip_and_a_rerun_changes_nothing(
     text, receipt, first_digest, states = go()
     assert text == ["林汐来了", "林夕走了", "好的"] and states == ["verified"]
     assert receipt["status"] == "hinted_spliced" and receipt["splice_counts"]["unresolved_clips"] == 1
+    assert "MOSS batch worker failed" in receipt["clip_error"]
     state["crash"] = False
     assert go()[2] == first_digest and state["launches"] == 1
 
@@ -836,3 +837,15 @@ def test_a_fresh_run_repairs_a_damaged_crop(clip_job, tmp_path):
     damaged.write_bytes(crops[damaged][:1000])
     assert go(resume=False)[2] == good
     assert len(crops) == 2 and all(p.read_bytes() == data for p, data in crops.items())
+
+
+def test_an_unresolved_clip_does_not_replace_the_episodes_recorded_names(clip_job, monkeypatch):
+    go, state = clip_job
+    monkeypatch.setattr(rh.series_glossary, "identify", lambda *a: ID)
+    monkeypatch.setattr(rh.series_glossary, "episode_of", lambda source: {"id": "ep1", "name": "e1"})
+    harvested = []
+    monkeypatch.setattr(rh, "harvest", lambda *a: harvested.append(a) or {"status": "recorded"})
+    assert go()[1]["series_harvest"] == {"status": "recorded"}
+    state["crash"] = True
+    assert go(resume=False)[1]["series_harvest"] == {"status": "skipped_unresolved_clips"}
+    assert len(harvested) == 1

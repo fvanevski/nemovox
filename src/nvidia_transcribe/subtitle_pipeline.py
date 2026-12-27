@@ -341,6 +341,9 @@ def _recognize_with_hints(media, *, out_dir, cfg, asr_resource, lifecycle, lifec
     note = ""
     if receipt is not None and receipt["hotwords"]:
         note = f"{len(receipt['hotwords'])} recognition hotwords ({receipt['tier']}): {receipt['status']}"
+        unresolved = (receipt.get("splice_counts") or {}).get("unresolved_clips")
+        if unresolved:
+            note += f"; {unresolved} of {receipt['splice_counts']['clips']} clips unresolved"
     refs = [provenance.input_reference(d / "recording.contract.json", "recording") for d in recording_dirs]
     if receipt is not None:
         refs.append(provenance.input_reference(out_dir / recognition_hints.PLAN_NAME, "recognition_hints"))

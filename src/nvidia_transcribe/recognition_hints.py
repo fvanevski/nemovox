@@ -899,15 +899,18 @@ def recognize_clips(media_path, windows, *, source: dict[str, Any], hotwords, ou
         return process_moss_supplementary_batch(items, resource=resource, lifecycle=lifecycle,
                                                 source_language=language, resume=again, hotwords=hotwords)["items"]
     before = {i["id"]: outcome(i) for i in items}
+    error = None
     try:
         results = recognized(resume)
-    except (RuntimeError, ValueError):
+    except (RuntimeError, ValueError) as exc:
         # Once the worker was started, every clip is published or unresolved, and
         # reading that back starts nothing. Use it now, as a rerun would.
         if not all(any(now := outcome(i)) and (resume or now != before[i["id"]]) for i in items):
             raise
+        error = f"{type(exc).__name__}: {exc}"
         results = recognized(True)
     return [{**w, "contract": results[w["id"]]["contract"], "unresolved": results[w["id"]].get("reason"),
+             "error": error,
              "resume": "computed" if outcome(i) != before[w["id"]] else "reused"} for w, i in zip(windows, items)]
 
 
@@ -1062,7 +1065,14 @@ def recognize(media_path, *, output_dir: Path, policy: str, language: str | None
     receipt.update(status="hinted_spliced", spliced_sha256=digest(adopted), splice_counts=ledger["counts"],
                    clip_audio_s=round(sum(w["end_sample"] - w["start_sample"] for w in windows) / CLIP_RATE, 3),
                    name_readings=name_readings(first["utterances"], receipt["hotwords"], language))
-    if identity is not None and episode is not None:
+    # Not part of the ledger: a rerun reads the same clips back without the error.
+    error = next((c["error"] for c in clips if c.get("error")), None)
+    if error:
+        receipt["clip_error"] = error
+    if ledger["counts"]["unresolved_clips"]:
+        # Too few names here is no reason to replace what this episode recorded before.
+        receipt["series_harvest"] = {"status": "skipped_unresolved_clips"}
+    elif identity is not None and episode is not None:
         try:
             receipt["series_harvest"] = harvest(identity, episode, adopted["utterances"], receipt["hotwords"], root)
         except (OSError, ValueError) as exc:
