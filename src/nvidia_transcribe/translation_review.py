@@ -716,6 +716,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             decision=item["evidence_request"]
             if decision["kind"]=="none":
                 continue
+            acquired=False
             request=_evidence_request(item)
             prior=item.get("supplementary_observation")
             if isinstance(prior,dict) and prior.get("status") in _TERMINAL_EVIDENCE:
@@ -734,9 +735,11 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                     results=provider.collect_caption_pack(pack,[_evidence_request(entries[x]) for x in pack])
                     telemetry["provider_requests"]+=1
                     collected.update(zip(pack,results))
+                acquired=True
                 observation=collected[uid]
             else:
                 count+=1
+                acquired=True
                 observation=provider.collect(uid,request)
                 telemetry["provider_requests"]+=1
                 if observation.get("status") == "batch_budget_exhausted":
@@ -746,7 +749,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             receipts.append(observation)
             if status in _RETRYABLE_EVIDENCE:
                 waiting=True
-            progress.entries(state,entries)
+            # Reused, track-answered and unbudgeted outcomes cost nothing to repeat.
+            (progress.entries if acquired else progress.defer)(state,entries)
         pending.append((by_id, ids, receipts, waiting))
     # Collect first. Later nominations can expose useful nearby writing to
     # an earlier group which already required supplementary generation.
@@ -768,7 +772,7 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
             if members[0] not in contexts:
                 contexts[members[0]]=literal_context.freeze(batch_receipts,source_rows,members,
                     prior_context["provider_sha256"],excluded=members)
-        progress.save()
+        progress.defer()
     contextual_used=sum(
         bool(entries[targets[group[0]-start]["utterance_id"]].get("supplement_request_sha256"))
         and not any((entries[targets[i-start]["utterance_id"]].get("supplementary_observation") or {}).get("status")=="observed"
@@ -842,7 +846,8 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 entries[uid].pop("supplement_error",None)
                 entries[uid]["supplement_done"]=True
     if pending:
-        progress.entries(state,entries)
+        # Decisions from a model response are saved; closing flags are derived.
+        (progress.entries if responses else progress.defer)(state,entries)
     if isinstance(budget_out, dict):
         budget_out["used"] = count
         budget_out["slots"] = slots
@@ -2637,6 +2642,8 @@ def review_translated_utterances(
                             calls+=max(1,len(attempts))
                             corrective_calls+=max(1,len(attempts))
                             comparative_calls+=int(stage!="corrective_generation")
+                if native_review:
+                    progress.flush()
             except Exception as exc:
                 # The final exhausted or invalid proposal may have no admitted
                 # entries and no later batch to flush its actual request.
@@ -2644,6 +2651,8 @@ def review_translated_utterances(
                 if (native_review and state["entries"] is None
                         and state.get("proposal_request_sha256")):
                     progress.save()
+                if native_review:
+                    progress.flush()
                 if isinstance(exc, ResourceLifecycleError):
                     # Do not repeatedly attempt a blocked model acquisition on
                     # subsequent batches. Still preserve all original primary MT.

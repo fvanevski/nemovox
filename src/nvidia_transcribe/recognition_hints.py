@@ -833,7 +833,8 @@ def splice(first: dict[str, Any], hinted: dict[str, Any], hotwords, language: st
     A, a_owner, a_raw = _owned(rows)
     B, b_owner, _ = _owned(hrows)
     opcodes = difflib.SequenceMatcher(None, A, B, autojunk=False).get_opcodes()
-    words = sorted({_normal(h["text"] if isinstance(h, dict) else h) for h in hotwords} - {""},
+    # Longest first, ties in admission order: this list is part of the recording identity.
+    words = sorted(dict.fromkeys(filter(None, (_normal(h["text"] if isinstance(h, dict) else h) for h in hotwords))),
                    key=len, reverse=True)
     track = "".join(c["text"] for c in cues if not c.get("card"))
     edits: dict[int, list] = {}

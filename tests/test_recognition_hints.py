@@ -541,6 +541,21 @@ def test_splice_takes_hotword_readings_only():
     assert out["native_dialogue"]["recognition_hotwords"] == ["林汐"]
 
 
+def test_splice_identity_does_not_depend_on_set_order():
+    """Hotwords of equal length must not reorder between processes (a resume repeats GPU work)."""
+    import os
+    import subprocess
+    import sys
+    names = ["林汐", "大墟", "秦牧", "残老", "天魔"]
+    code = ("import sys; sys.path[:0] = ['src', 'tests']\n"
+            "import test_recognition_hints as t\n"
+            "r = t.timed([(1, 3, '这是在讲林夕的书啊')])\n"
+            f"print(ascii(t.rh.splice(r, r, {names!r}, 'zh')['native_dialogue']['recognition_hotwords']))")
+    seen = {subprocess.run([sys.executable, "-c", code], env={**os.environ, "PYTHONHASHSEED": str(seed)},
+                           capture_output=True, text=True, check=True).stdout.strip() for seed in (1, 2, 3)}
+    assert seen == {ascii(names)}
+
+
 def test_splice_keeps_title_marks_where_the_track_writes_them():
     first = timed([(1, 3, "这是在讲林夕的书啊")])
     hinted = timed([(1, 3, "这是在讲《林汐》的书啊"), (20, 21, "多出来的")])

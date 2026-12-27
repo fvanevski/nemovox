@@ -940,7 +940,7 @@ def run_batch(client,progress,record,targets,*,limit,used,executed,adequate_used
         _require(progress is not None and not record.get("corrective_realization"),
                  "Missing retained corrective routing")
         record["corrective_routing"]=binding
-        progress.save()
+        progress.defer()
     else:
         _require(record["corrective_routing"]==binding,"Retained corrective routing mismatch")
     entries=deepcopy(record["entries"])
@@ -989,7 +989,7 @@ def run_batch(client,progress,record,targets,*,limit,used,executed,adequate_used
                 ordinal=None
             ledger[owner]={"plan":plan,"admitted":admit,"ordinal":ordinal,"attempts":{}}
             record["corrective_realization"]=ledger
-            progress.save()
+            progress.defer()  # saved with the reservation before any request
         slot=ledger[owner]
         admitted_count+=int(admit)
         result=_resolve(client,progress,record,plan,slot["attempts"],admit,executed,physical_context)
@@ -998,7 +998,7 @@ def run_batch(client,progress,record,targets,*,limit,used,executed,adequate_used
         else:
             _require(progress is not None,"Missing retained corrective result")
             slot["result"]=result
-            progress.save()
+            progress.defer()
         receipt={"policy":POLICY,"owner":owner,"members":plan["members"],"plan_sha256":digest(plan),
                  "status":result["status"],"base_comparison_sha256":plan["base_ref"],
                  "incumbent_sha256":plan["incumbent"]["sha256"],

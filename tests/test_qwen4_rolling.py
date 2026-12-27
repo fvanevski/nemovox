@@ -224,6 +224,7 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
 
         def assert_listener(self, port, exe):
             assert state["active"] and port == PORT
+            return self.state()
 
         def release(self, port=None):
             assert port == PORT
@@ -261,7 +262,7 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
         def __init__(self, **kwargs):
             assert kwargs["owned_local_model"] is True
             import tomllib
-            guard=kwargs["owner_guard"]
+            guard=self.guard=kwargs["owner_guard"]
             config=tomllib.loads((roots[-1]/"selected.toml").read_text())
             assert config["server"]["port"]==PORT and guard.endpoint==ENDPOINT
             assert config["server"]["api_key"]==guard._api_key
@@ -269,6 +270,14 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
             session_keys.append(guard._api_key)
 
         def complete(self, **kwargs):
+            # Like both real clients: ownership is checked around the request.
+            self.guard()
+            try:
+                return self.respond(**kwargs)
+            finally:
+                self.guard()
+
+        def respond(self, **kwargs):
             (roots[-1] / "requests-private.jsonl").write_text("synthetic request\n")
             if (outcome in ("request_failure", "pipeline_request_failure")
                     or (outcome == "failed_then_reacquired" and len(roots) == 1)):

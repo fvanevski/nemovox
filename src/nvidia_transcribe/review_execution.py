@@ -258,6 +258,7 @@ class ReviewProgress:
         self.continuity_smoothing = None
         self.term_consistency = None
         self.physical_reconciliation = None
+        self._unsaved = False
         if resume and self.path and self.path.is_file():
             document = json.loads(self.path.read_text(encoding="utf-8"))
             # Clean-forward: do not silently promote old batch-cache records.
@@ -334,10 +335,12 @@ class ReviewProgress:
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent,
                                              prefix="." + self.path.name + ".", delete=False) as handle:
                 tmp = Path(handle.name)
-                json.dump(document, handle, ensure_ascii=False, separators=(",", ":"))
+                # One C-encoded string: streaming json.dump encodes in Python.
+                handle.write(json.dumps(document, ensure_ascii=False, separators=(",", ":")))
                 handle.flush()
                 os.fsync(handle.fileno())
             tmp.replace(self.path)
+            self._unsaved = False
         finally:
             if tmp is not None:
                 tmp.unlink(missing_ok=True)
@@ -345,6 +348,20 @@ class ReviewProgress:
     def entries(self, record, entries):
         record["entries"]=deepcopy(entries)
         self.save()
+
+    def defer(self, record=None, entries=None):
+        """Note a change a resume can recompute from what is already saved.
+
+        The next save carries it; `flush` writes it when no save follows. Model
+        responses, acquisitions and attempt reservations must be saved at once.
+        """
+        if entries is not None:
+            record["entries"]=deepcopy(entries)
+        self._unsaved = True
+
+    def flush(self):
+        if self._unsaved:
+            self.save()
 
     def request(self, record, stage, messages, schema, response):
         # Store the exact inference context, including local aliases, not

@@ -164,6 +164,7 @@ class OwnedUnit:
         argv=[os.fsdecode(x) for x in Path(f"/proc/{pid}/cmdline").read_bytes().rstrip(b"\0").split(b"\0")]
         require(argv==self.argv,"selected_server_argv")
         verify_listeners(listeners(port),port,lambda p:member(p,self.group))
+        return u
 
     def release(self,port=None):
         if not self.submitted:return
