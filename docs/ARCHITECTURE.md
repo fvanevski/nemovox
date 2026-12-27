@@ -198,8 +198,8 @@ Null uses existing default. Non-null context/batch settings override base review
 | Enabled adjudication | low | 1024 | 8192 | defined owned-source quotation recovery |
 | Visual evidence | xhigh | 8192 | 12288 | actual stage budget and focus |
 | Visual addressee | high | 8192 | 12288 | abstains on failure |
-| Corrective generation (#114 candidate) | high | 1024 | 3072 | no new-stage retries; owner-local settled invalidity |
-| Corrective assessment (#114 candidate) | xhigh | 1024 | 4096 | no new-stage retries; single actual-incumbent comparison |
+| Corrective generation (#114 candidate) | high | 8192 | 12288 | no new-stage retries; owner-local settled invalidity |
+| Corrective assessment (#114 candidate) | xhigh | 8192 | 12288 | no new-stage retries; single actual-incumbent comparison |
 
 StageInference: effort = none/low/medium/high/xhigh, thinking_budget, max_tokens, optional retry_max_tokens. Base cap integer 256–262144, thinking zero requires none; enabled thinking >=1024, <=cap-256, and <=cap-min(max(512,floor(cap/4)),floor(cap/2))-16. Retry cap exceeds base and <=32768; actual stage contract controls use. The text wire byte count +8192 overhead is a conservative admission proxy, not exact tokenization; native prompt plus completion capacity and actual usage must reconcile. Known native length is the only automatic cap-retry condition. Defined structural recovery of positively terminated responses is different. Unknown native outcomes fail closed.
 
