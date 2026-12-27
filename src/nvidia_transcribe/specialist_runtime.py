@@ -48,13 +48,21 @@ def _cleanup(unit,sampler,root,*,port=None):
     except Exception as exc:
         raise ResourceLifecycleError("selected_release_unverified",type(exc).__name__) from exc
 
+def cuda_home():
+    """The CUDA toolkit the worker compiles with, which its fixed PATH may not reach."""
+    nvcc=shutil.which("nvcc")
+    return (os.environ.get("CUDA_HOME") or os.environ.get("CUDA_PATH")
+            or (str(Path(nvcc).resolve().parents[1]) if nvcc else None))
+
+
 def _worker_argv(resource,root):
     home=root/"home";home.mkdir(mode=0o700)
-    env={k:os.environ[k] for k in ("LANG","LC_ALL","CUDA_HOME") if k in os.environ}
+    env={k:os.environ[k] for k in ("LANG","LC_ALL") if k in os.environ}
     # Compiled kernels must not depend on who starts the worker. PATH differs
     # between terminals and Studio, and importing cv2 rewrites LD_LIBRARY_PATH
     # in this process, so neither is passed on.
-    if "CUDA_HOME" in env:env["LD_LIBRARY_PATH"]=os.path.join(env["CUDA_HOME"],"lib64")
+    cuda=cuda_home()
+    if cuda:env.update(CUDA_HOME=cuda,LD_LIBRARY_PATH=os.path.join(cuda,"lib64"))
     env.update(PATH="/usr/local/bin:/usr/bin:/bin",HOME=str(home),HF_HOME=str(home/"hf"),HF_HUB_OFFLINE="1",TRANSFORMERS_OFFLINE="1",
         PYTHONDONTWRITEBYTECODE="1",PYTHONPATH=str(ROOT/"src"),CUDA_VISIBLE_DEVICES="0",
         VLLM_NO_USAGE_STATS="1",DO_NOT_TRACK="1",TOKENIZERS_PARALLELISM="false",

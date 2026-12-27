@@ -167,3 +167,43 @@ def test_a_request_that_was_never_sent_stops_the_scan(tmp_path, monkeypatch, ref
     with pytest.raises(RequestNotSent):
         picture_cards.scan_picture_cards(media, client=Client(), output_dir=tmp_path)
     assert len(calls) == refused_call
+
+
+def test_each_card_is_checked_on_its_own_frames(tmp_path, monkeypatch):
+    """Five candidates, one of them with an unreadable frame, then a resume."""
+    import base64
+    jpeg = b"\xff\xd8\xff\xe0"
+    frames = [(float(t), tmp_path / "x.jpg") for t in range(0, 90, 2)]
+    media = tmp_path / "ep.mkv"
+    media.write_bytes(b"x")
+    monkeypatch.setattr(picture_cards, "_has_video_stream", lambda m: True)
+    monkeypatch.setattr(picture_cards, "_sample_frames", lambda *a, **k: frames)
+    monkeypatch.setattr(picture_cards, "_contact_sheet", lambda batch: jpeg + str(batch[0][0]).encode())
+    read = []
+    def stills(path, moments):
+        read.append([t for t, _ in moments])
+        return [None if len(read) == 1 and t == moments[2][0] else jpeg + f"{t:.2f}".encode() for t, _ in moments]
+    monkeypatch.setattr(picture_cards, "still_jpegs", stills)
+    asked = []
+    class Client:
+        def complete(self, *, messages, **kwargs):
+            images = [base64.b64decode(b["source"]["data"])[4:].decode()
+                      for b in messages[1]["content"] if b["type"] == "image"]
+            if len(images) == 1:
+                body = {"hits": [{"cell": 5, "card_class": "time_jump", "text": f"card {images[0]}"}]}
+            else:
+                asked.append([float(x) for x in images])
+                body = {"is_story_card": True, "agrees_across_frames": True, "card_class": "time_jump",
+                        "text": f"card {images[0]}"}
+            return {"choices": [{"message": {"content": json.dumps(body)}}]}
+    run = lambda: picture_cards.scan_picture_cards(media, client=Client(), output_dir=tmp_path / "o")
+    run()
+    assert len(read[0]) == 10 and len(asked) == 4
+    done = json.loads((tmp_path / "o" / picture_cards.CHECKPOINT_NAME).read_text())["verifications"]
+    # The unreadable candidate is skipped; no other candidate shifts onto its frames.
+    assert sorted(done) == ["0", "2", "3", "4"]
+    assert all(done[k]["card"]["frames"] == read[0][2 * int(k):2 * int(k) + 2] for k in done)
+    assert asked == [done[k]["card"]["frames"] for k in sorted(done)]
+    asked.clear()
+    run()
+    assert read[1] == read[0][2:4] and asked == [read[1]]

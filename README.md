@@ -27,7 +27,7 @@ The application is local and single-user, targeting the best defensible, compreh
 Use actual installed local assets and compatible interpreters. Example paths are provisioning targets, not evidence of installation.
 
 - Python >=3.12 for the application; base dependencies OpenAI client, HTTPX, PyYAML. Isolated model-compatible workers, separate Studio FastAPI/Uvicorn environment and Node/npm frontend.
-- FFmpeg/ffprobe, native libass and fonts for measured ASS placement. Passes that decode the whole video use the GPU decoder (`-hwaccel cuda`) when FFmpeg offers it, otherwise the CPU; the frames are the same.
+- FFmpeg/ffprobe, native libass and fonts for measured ASS placement. Passes that decode the whole video use the GPU decoder (`-hwaccel cuda`) when FFmpeg offers it, otherwise the CPU; for H.264, HEVC, VP9 and AV1 the frames are the same.
 - Local MOSS checkpoint/worker, selected Hy-MT3/PLaMo runtime and authenticated private specialist manifest, local NInfer executable, configuration and model pack.
 - Linux user systemd session, common cooperative lifecycle lease and measured GPU capacity. Selected MT requires 24000 MiB free, NInfer 27000 MiB. Single RTX 5090 32 GiB is the qualified host, not a hardware guarantee.
 - Optional CPU source-evidence roles/checkpoints only when configured. No implicit model downloads, CPU downgrade or unrelated workload eviction.

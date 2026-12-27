@@ -17,8 +17,9 @@ class MediaInspectionError(RuntimeError):
     """Raised when input media cannot be probed, lacks an audio stream, or extraction fails."""
 
 
-# Whole-recording decodes use the GPU's video decoder. Decoding is exact by
-# specification, so the CPU gives the same frames when it is unavailable.
+# Whole-recording decodes use the GPU's video decoder, else the CPU. H.264, HEVC,
+# VP9 and AV1 define exact output, so both give the same frames; older formats
+# (MPEG-2, MPEG-4 Part 2) allow rounding differences of a pixel level or so.
 DECODERS = (("-hwaccel", "cuda", "-xerror"), ())
 STILL_WORKERS = 8
 

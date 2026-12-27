@@ -151,6 +151,23 @@ def test_only_inputs_to_compiled_code_select_a_namespace(tmp_path, monkeypatch):
         change()
         seen.append(cache.runtime_identity("hy_mt3_worker", {"vllm": "1"}))
     assert len({cache.digest(x) for x in seen}) == 5
+    assert first["cache_policy"] == cache.CACHE_POLICY and first["selected_settings"]
+
+
+def test_the_toolkit_is_found_without_cuda_home(tmp_path, monkeypatch):
+    from nvidia_transcribe import specialist_runtime
+    nvcc = tmp_path / "cuda" / "bin" / "nvcc"
+    nvcc.parent.mkdir(parents=True)
+    nvcc.write_text("#!/bin/sh\n")
+    nvcc.chmod(0o755)
+    monkeypatch.delenv("CUDA_HOME", raising=False)
+    monkeypatch.delenv("CUDA_PATH", raising=False)
+    monkeypatch.setenv("PATH", str(nvcc.parent))
+    assert specialist_runtime.cuda_home() == str(tmp_path / "cuda")
+    monkeypatch.setenv("CUDA_PATH", "/other")
+    assert specialist_runtime.cuda_home() == "/other"
+    monkeypatch.setenv("CUDA_HOME", "/opt/cuda")
+    assert specialist_runtime.cuda_home() == "/opt/cuda"
 
 
 def test_checkpoint_bytes_are_hashed_once_per_installation(tmp_path, monkeypatch):

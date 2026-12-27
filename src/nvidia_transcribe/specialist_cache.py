@@ -91,7 +91,7 @@ def runtime_identity(adapter, versions):
         "compiler_environment": {k: os.environ.get(k) for k in
                                  ("PATH", "CUDA_HOME", "LD_LIBRARY_PATH")},
         "compilers": {name: _tool(name) for name in ("cc", "c++", "ninja")},
-        "nvcc": _tool("nvcc", os.path.join(os.environ.get("CUDA_HOME") or "", "bin")),
+        "nvcc": _tool("nvcc", os.path.join(os.environ["CUDA_HOME"], "bin") if os.environ.get("CUDA_HOME") else None),
         "vllm_package": str(package),
         "vllm_package_sha256": digest(package_inventory(package)),
         "cache_policy": CACHE_POLICY,

@@ -300,7 +300,7 @@ def _recognize_with_hints(media, *, out_dir, cfg, asr_resource, lifecycle, lifec
             audio_stream_index=cfg.audio_stream_index, resume=cfg.resume)
 
     def run_clips(windows, *, first, output_dir, hotwords):
-        return recognition_hints.recognize_clips(media, windows, source=first["source"], hotwords=hotwords,
+        return provenance.recording_clips_call(recognition_hints.recognize_clips, media, windows, source=first["source"], hotwords=hotwords,
             output_dir=output_dir, resource=asr_resource, lifecycle=lifecycle, language=cfg.source_language,
             audio_stream_index=cfg.audio_stream_index, resume=cfg.resume)
 

@@ -119,7 +119,7 @@ def cut(contract, window):
 def whole(contract, seconds=60):
     """One clip spanning the recording."""
     return [{"id": "w", "start_sample": 0, "end_sample": seconds * rh.CLIP_RATE, "candidate_event_ids": [],
-             "contract": contract, "unresolved": None}]
+             "contract": contract, "unresolved": None, "resume": "reused"}]
 
 
 class Passes:
@@ -135,7 +135,7 @@ class Passes:
         self.calls.append((output_dir.name, hotwords))
         if self.fail:
             raise RuntimeError("MOSS batch worker failed or timed out; no fallback selected")
-        return [{**w, "contract": cut(self.hinted, w), "unresolved": None} for w in windows]
+        return [{**w, "contract": cut(self.hinted, w), "unresolved": None, "resume": "reused"} for w in windows]
 
 
 def native(texts):
@@ -249,7 +249,7 @@ def fake_clips(hinted, calls):
             path = Path(output_dir) / w["id"] / "recognition"
             path.mkdir(parents=True, exist_ok=True)
             (path / "recording.contract.json").write_text(json.dumps(contract, ensure_ascii=False))
-            out.append({**w, "contract": contract, "unresolved": None})
+            out.append({**w, "contract": contract, "unresolved": None, "resume": "reused"})
         return out
     return run
 
@@ -615,6 +615,16 @@ def test_splice_needs_a_same_reading_and_time_overlap():
     assert out["utterances"][0]["source_text"] == "林夕来了"
 
 
+def test_splice_guards_time_and_event_boundaries():
+    first = timed([(1, 3, "林夕来了")])
+    # The same words at another time are another utterance.
+    out = rh.splice(first, whole(timed([(30, 32, "林汐来了")])), ["林汐"], "zh")
+    assert out["utterances"][0]["source_text"] == "林夕来了"
+    # A name put together from two clip events was not heard as one.
+    out = rh.splice(first, whole(timed([(1, 2, "林"), (2, 3, "汐来了")])), ["林汐"], "zh")
+    assert out["utterances"][0]["source_text"] == "林夕来了"
+
+
 def test_splice_japanese_reading():
     from test_moss_recording import generation
     def ja(events):
@@ -663,7 +673,7 @@ def test_clip_times_are_offset_and_an_unresolved_clip_changes_nothing():
     windows = rh.clip_windows(first["utterances"], ["林汐"], "zh", 60.0)
     assert len(windows) == 2
     hinted = timed([(1, 3, "林汐来了"), (40, 42, "林汐走了")])
-    clips = [{**w, "contract": cut(hinted, w), "unresolved": None} for w in windows]
+    clips = [{**w, "contract": cut(hinted, w), "unresolved": None, "resume": "reused"} for w in windows]
     # The second clip's own clock starts at 32 s.
     assert clips[1]["contract"]["utterances"][0]["source_start"] == 8
     out = rh.splice(first, clips, ["林汐"], "zh")
@@ -719,3 +729,110 @@ def test_clips_are_cut_from_the_same_media_and_sent_in_one_batch(tmp_path, monke
     with pytest.raises(ValueError, match="Media changed"):
         rh.recognize_clips(media, windows, source=source, **{**kw, "output_dir": tmp_path / "other"})
     assert len(seen) == 2
+
+
+@pytest.fixture
+def clip_job(tmp_path, monkeypatch):
+    """Two clips through the real batch code, with a stand-in worker process."""
+    import subprocess
+    import wave
+    from types import SimpleNamespace
+    from nvidia_transcribe import execution_provenance as provenance
+    from test_moss_recording import generation
+    from test_moss_supplementary_batch import _FakeLifecycle, _make_asr_resource, _valid_item_payload
+    media = tmp_path / "m.wav"
+    with wave.open(str(media), "wb") as f:
+        f.setnchannels(1), f.setsampwidth(2), f.setframerate(16000)
+        f.writeframes(b"\1\0" * 16000 * 90)
+    source = {"path": str(media), "content_sha256": moss_recording.compute_file_sha256(media),
+              "duration_s": 90.0, "selected_audio_stream": 0}
+    first = moss_recording.build_native_recording(source, "zh", {"model": "l"}, generation(
+        "[1][S01]林夕来了[3][40][S01]林夕走了[42][80][S01]好的[82]"), 90.0, "audio")
+    monkeypatch.setattr(rh, "plan", lambda *a, **k: {
+        "schema": rh.SCHEMA, "first_pass_sha256": rh.digest(first), "tiers": {}, "tier": "series_names",
+        "hotwords": [{"text": "林汐", "tier": "series_names"}]})
+    resource, state, run = _make_asr_resource(tmp_path), {"crash": False, "launches": 0}, subprocess.run
+
+    def worker(argv, **kw):
+        if argv[0] != resource.worker_python:
+            return run(argv, **kw)
+        if "--identity" in argv:
+            return SimpleNamespace(stdout=json.dumps({"python": "3"}), stderr="", returncode=0)
+        state["launches"] += 1
+        spec = json.loads(Path(argv[argv.index("--batch-input") + 1]).read_text())
+        texts = ("[1.00][S01]林汐来了[3.00]", "[8.00][S01]林汐走了[10.00]")
+        out = {i["id"]: _valid_item_payload(i, spec["hotwords"], t) for i, t in zip(spec["items"], texts)}
+        if state["crash"]:
+            done = spec["items"][0]
+            Path(done["output"]).write_text(json.dumps(out[done["id"]]))
+            raise subprocess.CalledProcessError(1, argv)
+        Path(argv[argv.index("--batch-output") + 1]).write_text(json.dumps(
+            {"device": "cuda:0", "dtype": "torch.bfloat16", "item_ids": list(out), "results": out, "load_s": 1.0}))
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(moss_recording.subprocess, "run", worker)
+
+    def go(resume=True, lifecycle=None):
+        def clips(windows, *, first, output_dir, hotwords):
+            return provenance.recording_clips_call(rh.recognize_clips, media, windows, source=first["source"],
+                hotwords=hotwords, output_dir=output_dir, resource=resource, lifecycle=lifecycle or _FakeLifecycle(),
+                language="zh", audio_stream_index=0, resume=resume)
+        contract, receipt, dirs = rh.recognize(media, output_dir=tmp_path / "o", policy="auto", language="zh",
+            run_pass=None, run_clips=clips, resume=resume, first=first, first_dir=tmp_path)
+        states = [provenance.input_reference(d / "recording.contract.json", "recording")["state"] for d in dirs[1:]]
+        return [u["source_text"] for u in contract["utterances"]], receipt, rh.digest(contract), states
+    return go, state
+
+
+def test_every_clip_that_can_change_source_has_execution_provenance(clip_job):
+    go, state = clip_job
+    text, receipt, first_digest, states = go()
+    assert text == ["林汐来了", "林汐走了", "好的"] and states == ["verified", "verified"]
+    assert go()[2:] == (first_digest, ["verified", "verified"]) and state["launches"] == 1
+
+
+def test_a_crashed_clip_run_keeps_its_finished_clip_and_a_rerun_changes_nothing(clip_job):
+    go, state = clip_job
+    state["crash"] = True
+    text, receipt, first_digest, states = go()
+    assert text == ["林汐来了", "林夕走了", "好的"] and states == ["verified"]
+    assert receipt["status"] == "hinted_spliced" and receipt["splice_counts"]["unresolved_clips"] == 1
+    state["crash"] = False
+    assert go()[2] == first_digest and state["launches"] == 1
+
+
+def test_a_fresh_run_that_never_starts_does_not_reuse_older_clips(clip_job):
+    go, state = clip_job
+    go()
+    class Busy:
+        def worker(self, **kwargs):
+            raise RuntimeError("no capacity")
+    text, receipt, _, states = go(resume=False, lifecycle=Busy())
+    assert receipt["status"] == "fallback_first_pass" and text[0] == "林夕来了" and states == []
+
+
+def test_an_interrupted_crop_is_cut_again(clip_job, monkeypatch):
+    import wave
+    go, state = clip_job
+    write, calls = wave.Wave_write.writeframes, []
+    def interrupted(self, data):
+        calls.append(1)
+        if len(calls) == 2:
+            write(self, data[:1000])
+            raise KeyboardInterrupt
+        return write(self, data)
+    with monkeypatch.context() as m:
+        m.setattr(wave.Wave_write, "writeframes", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            go()
+    assert len(calls) == 2 and state["launches"] == 0
+    assert go()[0] == ["林汐来了", "林汐走了", "好的"]
+
+
+def test_a_fresh_run_repairs_a_damaged_crop(clip_job, tmp_path):
+    go, _ = clip_job
+    good = go()[2]
+    crops = {p: p.read_bytes() for p in (tmp_path / "o" / rh.CLIP_DIR).glob("*/crop.wav")}
+    damaged = sorted(crops)[-1]
+    damaged.write_bytes(crops[damaged][:1000])
+    assert go(resume=False)[2] == good
+    assert len(crops) == 2 and all(p.read_bytes() == data for p, data in crops.items())

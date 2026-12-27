@@ -780,15 +780,13 @@ def plan(first_pass: dict[str, Any], media_path, *, language: str, series_identi
 
 # --- splicing the hinted pass into the first pass --------------------------------
 #
-# recognition-hint-splice/v1 (declared before qualification): the first pass is
-# the recording. A hinted-pass reading is taken only where the hinted pass
-# writes a hotword over first-pass characters with the same reading (zh:
-# per-character toneless pinyin; ja: kana), inside one first-pass event that
-# overlaps the hinted event in time. Everything else the hinted pass changed
-# (other words, punctuation, segmentation, removed events) keeps the first pass.
-# A hinted-only event is recorded, never added: its speaker label belongs to
-# another generation and has no mapping to first-pass labels. Title marks the
-# recognizer put around a hotword are kept only where the track writes them.
+# recognition-hint-splice/v2: the first pass is the recording. A clip's reading
+# is taken only where the clip writes a hotword over first-pass characters with
+# the same reading (zh: per-character toneless pinyin; ja: kana), inside one
+# first-pass event that overlaps the clip's event in time. Everything else a
+# clip hears differently (other words, punctuation, segmentation, missing or
+# extra events) keeps the first pass. Title marks the recognizer put around a
+# hotword are kept only where the track writes them.
 
 SPLICE_POLICY = "recognition-hint-splice/v2"
 CLIP_DIR = "asr-hinted"
@@ -874,12 +872,12 @@ def recognize_clips(media_path, windows, *, source: dict[str, Any], hotwords, ou
                     lifecycle, language: str, audio_stream_index: int, resume: bool) -> list[dict[str, Any]]:
     """Recognize the windows with the hotwords, in one batch under one model load."""
     from nvidia_transcribe.media import compute_file_sha256, extract_wav_segment
-    from nvidia_transcribe.moss_recording import process_moss_supplementary_batch
+    from nvidia_transcribe.moss_recording import SUPPLEMENTARY_ATTEMPT_LATCH, process_moss_supplementary_batch
     from nvidia_transcribe.source_recovery_runtime import pcm_slice
 
     output_dir = Path(output_dir)
     crops = {w["id"]: output_dir / w["id"] / "crop.wav" for w in windows}
-    if not all(p.is_file() for p in crops.values()):
+    if not (resume and all(p.is_file() for p in crops.values())):
         if compute_file_sha256(Path(media_path)) != source["content_sha256"]:
             raise ValueError("Media changed since the first recognition pass")
         with TemporaryDirectory(prefix="parent-pcm-", dir=_made(output_dir)) as temp:
@@ -888,13 +886,29 @@ def recognize_clips(media_path, windows, *, source: dict[str, Any], hotwords, ou
                                 audio_stream_index=audio_stream_index)
             for w in windows:
                 pcm_slice(parent, crops[w["id"]], w["start_sample"], w["end_sample"])
-    batch = process_moss_supplementary_batch(
-        [{"id": w["id"], "crop_path": crops[w["id"]], "output_dir": output_dir / w["id"] / "recognition",
-          "expected_duration_s": (w["end_sample"] - w["start_sample"]) / CLIP_RATE,
-          "crop_sha256": compute_file_sha256(crops[w["id"]])} for w in windows],
-        resource=resource, lifecycle=lifecycle, source_language=language, resume=resume, hotwords=hotwords)
-    return [{**w, "contract": batch["items"][w["id"]]["contract"],
-             "unresolved": batch["items"][w["id"]].get("reason")} for w in windows]
+    items = [{"id": w["id"], "crop_path": crops[w["id"]], "output_dir": output_dir / w["id"] / "recognition",
+              "expected_duration_s": (w["end_sample"] - w["start_sample"]) / CLIP_RATE,
+              "crop_sha256": compute_file_sha256(crops[w["id"]])} for w in windows]
+
+    def outcome(item):
+        """What this clip's folder records: a published result or an unresolved attempt."""
+        files = (item["output_dir"] / name for name in ("manifest.json", SUPPLEMENTARY_ATTEMPT_LATCH))
+        return [p.stat().st_mtime_ns if p.is_file() else None for p in files]
+
+    def recognized(again):
+        return process_moss_supplementary_batch(items, resource=resource, lifecycle=lifecycle,
+                                                source_language=language, resume=again, hotwords=hotwords)["items"]
+    before = {i["id"]: outcome(i) for i in items}
+    try:
+        results = recognized(resume)
+    except (RuntimeError, ValueError):
+        # Once the worker was started, every clip is published or unresolved, and
+        # reading that back starts nothing. Use it now, as a rerun would.
+        if not all(any(now := outcome(i)) and (resume or now != before[i["id"]]) for i in items):
+            raise
+        results = recognized(True)
+    return [{**w, "contract": results[w["id"]]["contract"], "unresolved": results[w["id"]].get("reason"),
+             "resume": "computed" if outcome(i) != before[w["id"]] else "reused"} for w, i in zip(windows, items)]
 
 
 def _made(path: Path) -> Path:

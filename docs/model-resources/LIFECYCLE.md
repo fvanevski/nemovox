@@ -23,7 +23,7 @@ environment. The namespace is derived from the selected model/settings identity,
 actual worker interpreter and installed distribution versions, GPU/driver, the
 installed vLLM package, and the compilers with the environment they are found
 through. The worker always runs with the system `PATH` and takes its CUDA
-libraries from `CUDA_HOME`, so a new terminal, Studio, or a job that has already
+toolkit from `CUDA_HOME` (else `CUDA_PATH`, else the `nvcc` on the caller's `PATH`), so a new terminal, Studio, or a job that has already
 read video selects the same namespace. The kernel version, prompts and worker code
 do not select one: they cannot change compiled code. Native library cache keys
 still apply. An identity change selects another
