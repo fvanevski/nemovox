@@ -93,75 +93,6 @@ def test_driver_and_startup_plan_policy(tmp_path):
     assert Path(env["CUDA_CACHE_PATH"]) == Path(receipt["namespace"]) / "cuda"
 
 
-def test_overlay_content_addressed_publication_and_reuse(tmp_path, monkeypatch):
-    import shutil
-
-    package = tmp_path / "installed" / "vllm"
-    a, b = cache.vllm_sources(package)
-    a.parent.mkdir(parents=True)
-    a.write_bytes(b"old-base")
-    b.write_bytes(b"old-utils")
-    extra = package / "extension.so"
-    extra.write_bytes(b"native-code")
-    monkeypatch.setattr(cache, "has_fix", lambda x, y: False)
-    monkeypatch.setattr(cache, "patch_sources", lambda x, y: (b"patched-base", b"patched-utils"))
-    builds = []
-
-    def fake_build(root):
-        builds.append(root)
-        dest = root / "overlay"
-        dest.mkdir(mode=0o700)
-        shutil.copytree(package, dest / "vllm")
-        pa, pb = cache.vllm_sources(dest / "vllm")
-        pa.write_bytes(b"patched-base")
-        pb.write_bytes(b"patched-utils")
-        return dest, {}
-
-    monkeypatch.setattr(cache, "host_overlay", fake_build)
-    identity = cache.digest(cache.package_inventory(package))
-    root = tmp_path / "cache"
-    path1, proof1 = cache.prepare_stable_overlay(root, package, identity)
-    path2, proof2 = cache.prepare_stable_overlay(root, package, identity)
-    assert path1 == path2 and proof1["reused"] is False and proof2["reused"] is True
-    assert len(builds) == 1 and a.read_bytes() == b"old-base"
-    assert proof1["overlay_package_sha256"] == proof2["overlay_package_sha256"]
-    # Every copied executable/data file is checked, not just the patched two.
-    (path1 / "vllm" / "extension.so").write_bytes(b"changed-code")
-    with pytest.raises(ValueError, match="cached_bytes"):
-        cache.prepare_stable_overlay(root, package, identity)
-    extra.write_bytes(b"new-native-code")
-    with pytest.raises(ValueError, match="source_changed"):
-        cache.prepare_stable_overlay(root, package, identity)
-    changed = cache.digest(cache.package_inventory(package))
-    path3, proof3 = cache.prepare_stable_overlay(root, package, changed)
-    assert path3 != path1 and proof3["reused"] is False
-
-
-def test_overlay_refuses_partial_or_linked_copy(tmp_path, monkeypatch):
-    package = tmp_path / "vllm"
-    a, b = cache.vllm_sources(package)
-    a.parent.mkdir(parents=True)
-    a.write_bytes(b"old-base")
-    b.write_bytes(b"old-utils")
-    monkeypatch.setattr(cache, "has_fix", lambda x, y: False)
-    monkeypatch.setattr(cache, "patch_sources", lambda x, y: (b"patched-base", b"patched-utils"))
-
-    def incomplete_build(root):
-        dest = root / "overlay"
-        dest.mkdir(mode=0o700)
-        pa, pb = cache.vllm_sources(dest / "vllm")
-        pa.parent.mkdir(parents=True)
-        pa.write_bytes(b"patched-base")
-        pb.symlink_to(b)
-        return dest, {}
-
-    monkeypatch.setattr(cache, "host_overlay", incomplete_build)
-    root = tmp_path / "cache"
-    with pytest.raises(ValueError, match="overlay_file"):
-        cache.prepare_stable_overlay(root, package, cache.digest(cache.package_inventory(package)))
-    assert list((root / "nemovox" / "overlays").glob("*/overlay")) == []
-
-
 def test_effective_graph_settings_discriminate_cache_namespace(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from nvidia_transcribe.specialist_profiles import execution_settings
@@ -181,13 +112,86 @@ def test_effective_graph_settings_discriminate_cache_namespace(tmp_path, monkeyp
     assert full["namespace"] != none["namespace"]
 
 
-def test_copied_overlay_cannot_adopt_unverified_bytecode(tmp_path):
+
+
+def test_compiled_code_does_not_depend_on_the_callers_shell(tmp_path, monkeypatch):
+    """A new terminal's PATH once forced a four-minute recompile of an unchanged model."""
+    from types import SimpleNamespace
+    from nvidia_transcribe import specialist_runtime
+    seen = []
+    for n, path in enumerate(("/session-1/bin:/usr/bin", "/session-2/bin:/usr/bin")):
+        monkeypatch.setenv("PATH", path)
+        monkeypatch.setenv("CUDA_HOME", "/opt/cuda")
+        # What importing cv2 does to this process.
+        monkeypatch.setenv("LD_LIBRARY_PATH", "/site-packages/cv2/../../lib64:/opt/cuda/lib64" if n else "/opt/cuda/lib64")
+        root = tmp_path / str(n)
+        root.mkdir()
+        argv = specialist_runtime._worker_argv(SimpleNamespace(worker_python="/py"), root)
+        seen.append([a for a in argv if a.startswith(("PATH=", "CUDA_HOME=", "LD_LIBRARY_PATH="))])
+    assert seen[0] == seen[1] == ["CUDA_HOME=/opt/cuda", "LD_LIBRARY_PATH=/opt/cuda/lib64",
+                                  "PATH=/usr/local/bin:/usr/bin:/bin"]
+
+
+def test_only_inputs_to_compiled_code_select_a_namespace(tmp_path, monkeypatch):
     package = tmp_path / "vllm"
     package.mkdir()
-    (package / "module.py").write_text("pass", encoding="utf-8")
-    cache_dir = package / "__pycache__"
-    cache_dir.mkdir()
-    (cache_dir / "module.pyc").write_bytes(b"unchecked-bytecode")
-    assert set(cache.package_inventory(package)) == {"module.py"}
-    with pytest.raises(ValueError, match="overlay_unverified_code"):
-        cache.package_inventory(package, copied=True)
+    (package / "a.py").write_text("one")
+    monkeypatch.setattr(cache, "installed_vllm", lambda: package)
+    monkeypatch.setattr(cache, "capture", lambda argv: "1, GPU, uuid")
+    monkeypatch.setattr(cache, "_tool", lambda name, path=None: [name, "v1"])
+    first = cache.runtime_identity("hy_mt3_worker", {"vllm": "1"})
+    assert "kernel" not in first and "worker_sources" not in first
+    assert cache.runtime_identity("hy_mt3_worker", {"vllm": "1"}) == first
+    changes = (lambda: (package / "a.py").write_text("two"),
+               lambda: monkeypatch.setattr(cache, "capture", lambda argv: "2, GPU, uuid"),
+               lambda: monkeypatch.setattr(cache, "_tool", lambda name, path=None: [name, "v2" if name == "c++" else "v1"]),
+               lambda: monkeypatch.setattr(cache, "_tool", lambda name, path=None: [name, "v2" if name == "nvcc" else "v1"]))
+    seen = [first]
+    for change in changes:
+        change()
+        seen.append(cache.runtime_identity("hy_mt3_worker", {"vllm": "1"}))
+    assert len({cache.digest(x) for x in seen}) == 5
+
+
+def test_checkpoint_bytes_are_hashed_once_per_installation(tmp_path, monkeypatch):
+    import copy
+    import hashlib
+    import json
+    import os
+    from nvidia_transcribe import selected_models as m
+    root = tmp_path / "model"
+    root.mkdir()
+    weights = root / "weights.bin"
+    weights.write_bytes(b"weights")
+    files = [{"path": "weights.bin", "size_bytes": 7, "lfs_sha256": hashlib.sha256(b"weights").hexdigest(),
+              "git_blob_sha1": None}]
+    spec = {**copy.deepcopy(m.MT["hy_mt3_worker"]), "destination": str(root),
+            "manifest": {"sha": m.digest(files), "bytes": 7}}
+    monkeypatch.setitem(m.MT, "hy_mt3_worker", spec)
+    metadata = tmp_path / "metadata.json"
+    metadata.write_text(json.dumps({"artifacts": [{**{k: spec[k] for k in ("id", "repo", "revision", "destination")},
+        "status": "metadata_verified", "private": False, "gated": False, "files": files,
+        "manifest_sha256": m.digest(files), "selected_bytes": 7}]}))
+    metadata.chmod(0o600)
+    monkeypatch.setattr(m, "METADATA_SHA256", m.file_sha(metadata))
+    record = tmp_path / "record.json"
+    admit = lambda: m.admit_mt("hy_mt3_worker", str(root), metadata, record)[1]
+    assert admit() is True and admit() is False
+    # Same size and restored mtime still changes ctime: the bytes are read and refused.
+    before = weights.stat()
+    weights.write_bytes(b"WEIGHTS")
+    os.utime(weights, ns=(before.st_atime_ns, before.st_mtime_ns))
+    with pytest.raises(ValueError, match="lfs_content_mismatch"):
+        admit()
+    weights.write_bytes(b"weights")
+    assert admit() is True and admit() is False
+    # An unexpected file is refused without needing a hash.
+    (root / "extra.py").write_text("x")
+    with pytest.raises(ValueError, match="unexpected_artifact_file"):
+        admit()
+    (root / "extra.py").unlink()
+    # A record that is unreadable, or readable by others, proves nothing.
+    record.write_text("{")
+    assert admit() is True
+    record.chmod(0o644)
+    assert admit() is True and admit() is False

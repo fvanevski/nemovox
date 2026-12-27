@@ -13,16 +13,19 @@ import os
 import re
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
 from nvidia_transcribe import reasoning_uses
+from nvidia_transcribe.media import still_jpegs
 from nvidia_transcribe.ninfer_messages_client import RequestNotSent, VerifiedNativeError, image_content_block
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 
 SCHEMA = "visual_addressee/v1"
 DEFAULT_MAX_CHECKS = 12
 DEFAULT_FRAME_FRACTIONS = (0.15, 0.50, 0.85)
+EXTRACT_WORKERS = 4
 
 # Deterministically exclude plural/group address markers before any visual call.
 _PLURAL_GROUP_RE = re.compile(r"(诸位|各位|大家|你们|众人|所有人)")
@@ -176,25 +179,10 @@ def extract_addressee_frames(
     """Extract 3 JPEG frames (15%, 50%, 85%) across an utterance window."""
     out_dir.mkdir(parents=True, exist_ok=True)
     dur = max(0.4, end_s - start_s)
-    frames: list[bytes] = []
     safe_uid = re.sub(r"[^A-Za-z0-9._-]+", "_", uid)
-    for k, frac in enumerate(DEFAULT_FRAME_FRACTIONS):
-        ts = start_s + dur * frac
-        jpg = out_dir / f"{safe_uid}_f{k}.jpg"
-        try:
-            proc = subprocess.run(
-                [
-                    "ffmpeg", "-nostdin", "-v", "error", "-ss", f"{ts:.3f}",
-                    "-i", str(media_path), "-map", "0:V:0", "-frames:v", "1",
-                    "-vf", "scale='min(960,iw)':-2", "-q:v", "4", "-y", str(jpg),
-                ],
-                capture_output=True, timeout=20, check=False,
-            )
-            if proc.returncode == 0 and jpg.is_file() and jpg.stat().st_size > 0:
-                frames.append(jpg.read_bytes())
-        except (OSError, subprocess.SubprocessError):
-            continue
-    return frames
+    return [frame for frame in still_jpegs(media_path, [
+        (start_s + dur * frac, out_dir / f"{safe_uid}_f{k}.jpg")
+        for k, frac in enumerate(DEFAULT_FRAME_FRACTIONS)]) if frame]
 
 
 def _masked_dialogue_context(utterances: Sequence[dict[str, Any]], idx: int, radius: int = 3) -> str:
@@ -307,21 +295,31 @@ def observe_visual_addressees(
     checked = reused = abstained = failed = 0
     prompt_tokens = completion_tokens = 0
 
-    for cand in candidates:
-        uid = cand["utterance_id"]
-        idx = cand["index"]
-        ctx = _masked_dialogue_context(utterances, idx)
-        item_key = hashlib.sha256(
-            json.dumps({
-                "uid": uid,
-                "start_s": round(cand["start_s"], 3),
-                "end_s": round(cand["end_s"], 3),
-                "context": ctx,
-            }, ensure_ascii=False, sort_keys=True).encode("utf-8")
-        ).hexdigest()
+    contexts = [_masked_dialogue_context(utterances, cand["index"]) for cand in candidates]
+    item_keys = [hashlib.sha256(
+        json.dumps({
+            "uid": cand["utterance_id"],
+            "start_s": round(cand["start_s"], 3),
+            "end_s": round(cand["end_s"], 3),
+            "context": ctx,
+        }, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest() for cand, ctx in zip(candidates, contexts)]
 
+    def reusable(uid: str, item_key: str) -> bool:
         cached = prior.get(uid)
-        if isinstance(cached, dict) and cached.get("item_key") == item_key and cached.get("status") in ("admitted", "abstained"):
+        return (isinstance(cached, dict) and cached.get("item_key") == item_key
+                and cached.get("status") in ("admitted", "abstained"))
+
+    # Every frame is read before the first request, so the model is not held for it.
+    unread = [cand for cand, key in zip(candidates, item_keys) if not reusable(cand["utterance_id"], key)]
+    with ThreadPoolExecutor(EXTRACT_WORKERS) as pool:
+        frames = dict(zip((cand["utterance_id"] for cand in unread), pool.map(
+            lambda c: extract(media, c["start_s"], c["end_s"], frames_dir, c["utterance_id"]), unread)))
+
+    for cand, ctx, item_key in zip(candidates, contexts, item_keys):
+        uid = cand["utterance_id"]
+        if reusable(uid, item_key):
+            cached = prior[uid]
             reused += 1
             if cached["status"] == "admitted" and cached.get("addressee_gender") in ("male", "female"):
                 admitted[uid] = {
@@ -333,7 +331,7 @@ def observe_visual_addressees(
                 abstained += 1
             continue
 
-        frame_bytes = extract(media, cand["start_s"], cand["end_s"], frames_dir, uid)
+        frame_bytes = frames[uid]
         if not frame_bytes:
             abstained += 1
             items[uid] = {"item_key": item_key, "status": "abstained", "reason": "no_frames"}

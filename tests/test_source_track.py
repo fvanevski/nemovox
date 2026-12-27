@@ -122,7 +122,7 @@ def with_track(monkeypatch):
 
 def test_record_binds_the_adopted_recording(tmp_path, with_track):
     contract, receipt, _ = rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
-                                        run_pass=Passes(HINTED), resume=True, root=tmp_path / "store")
+                                        **Passes(HINTED).both, resume=True, root=tmp_path / "store")
     record = json.loads((tmp_path / st.NAME).read_text())
     assert record["schema"] == st.SCHEMA and record["recording_sha256"] == rh.digest(contract)
     assert record["track"]["stream_index"] == 3
@@ -132,14 +132,14 @@ def test_record_binds_the_adopted_recording(tmp_path, with_track):
     assert record["counts"]["identical"] == 9 and record["counts"]["same_reading_difference"] == 3
     # Deterministic on resume.
     rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
-                 run_pass=Passes(HINTED), resume=True, root=tmp_path / "store")
+                 **Passes(HINTED).both, resume=True, root=tmp_path / "store")
     assert json.loads((tmp_path / st.NAME).read_text()) == record
 
 
 def test_no_admitted_track_means_no_record(tmp_path, monkeypatch):
     monkeypatch.setattr(rh, "source_tracks", lambda media, lang: [])
     _, receipt, _ = rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
-                                 run_pass=Passes(), resume=True, root=tmp_path / "store")
+                                 **Passes().both, resume=True, root=tmp_path / "store")
     assert not (tmp_path / st.NAME).exists() and "source_track_alignment" not in receipt
 
 
@@ -153,14 +153,14 @@ def test_unreadable_track_on_alignment_is_recorded_not_fatal(tmp_path, with_trac
         return real(media, track)
     monkeypatch.setattr(rh, "read_track", flaky)
     contract, receipt, _ = rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
-                                        run_pass=Passes(HINTED), resume=True, root=tmp_path / "store")
+                                        **Passes(HINTED).both, resume=True, root=tmp_path / "store")
     assert receipt["status"] == "hinted_spliced"
     assert receipt["source_track_alignment"] == {"status": "unreadable", "error": "OSError"}
 
 
 def test_resume_rejects_track_hotwords_planned_without_the_clock_guard(tmp_path, with_track):
     rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
-                 run_pass=Passes(HINTED), resume=True, root=tmp_path / "store")
+                 **Passes(HINTED).both, resume=True, root=tmp_path / "store")
     path = tmp_path / rh.PLAN_NAME
     plan = json.loads(path.read_text())
     assert plan["tier"] == "source_track" and plan["hotwords"]
@@ -172,7 +172,7 @@ def test_resume_rejects_track_hotwords_planned_without_the_clock_guard(tmp_path,
 
     with pytest.raises(ValueError, match="Source-track clock policy changed"):
         rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
-                     run_pass=unexpected_pass, resume=True, first=FIRST, first_dir=tmp_path / "asr")
+                     run_pass=unexpected_pass, run_clips=unexpected_pass, resume=True, first=FIRST, first_dir=tmp_path / "asr")
 
 
 # --- F2: material-difference nominations ----------------------------------------
@@ -373,7 +373,7 @@ def test_pipeline_records_nominations_in_source_quality(tmp_path, monkeypatch):
     from nvidia_transcribe.translation import TranslationConfig
     from nvidia_transcribe.translation_review import TranslationReviewConfig
     from test_moss_recording import build
-    from test_recognition_hints import ASR, TRACK
+    from test_recognition_hints import ASR, TRACK, fake_clips
     media = tmp_path / "episode.wav"
     media.write_bytes(b"media")
     first = build("".join(f"[{i*2+1}][S01]{t}[{i*2+2}]" for i, t in enumerate(ASR)))
@@ -386,7 +386,8 @@ def test_pipeline_records_nominations_in_source_quality(tmp_path, monkeypatch):
         cue("(张三)", 100, 102, card=True, card_lines=["张三"])])
     monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
     monkeypatch.setattr(pipeline, "process_moss_media",
-                        lambda path, **kw: {"contract": hinted if kw.get("hotwords") else first, "resume": "reused"})
+                        lambda path, **kw: {"contract": first, "resume": "reused"})
+    monkeypatch.setattr(rh, "recognize_clips", fake_clips(hinted, []))
     cfg = pipeline.SubtitlePipelineConfig(source_language="zh", translation=TranslationConfig(backend="none"),
         translation_review=TranslationReviewConfig(profile="off"), episode_stem="clip", source_quality="auto")
     meta = pipeline.generate_subtitles(media, output_dir=tmp_path / "out", config=cfg,
@@ -540,7 +541,7 @@ def test_interpretation_ledger_accepts_track_readings(tmp_path, monkeypatch):
     from nvidia_transcribe.source_recovery_runtime import validate_interpretation
     from types import SimpleNamespace
     from test_moss_recording import build
-    from test_recognition_hints import ASR, TRACK
+    from test_recognition_hints import ASR, TRACK, fake_clips
     media = tmp_path / "episode.wav"
     media.write_bytes(b"media")
     first = build("".join(f"[{i*2+1}][S01]{t}[{i*2+2}]" for i, t in enumerate(ASR)))
@@ -551,7 +552,8 @@ def test_interpretation_ledger_accepts_track_readings(tmp_path, monkeypatch):
     monkeypatch.setattr(rh, "read_track", lambda media, t: [cue(x, i*2+1, i*2+2) for i, x in enumerate(track)])
     monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
     monkeypatch.setattr(pipeline, "process_moss_media",
-                        lambda path, **kw: {"contract": hinted if kw.get("hotwords") else first, "resume": "reused"})
+                        lambda path, **kw: {"contract": first, "resume": "reused"})
+    monkeypatch.setattr(rh, "recognize_clips", fake_clips(hinted, []))
     cfg = pipeline.SubtitlePipelineConfig(source_language="zh", translation=TranslationConfig(backend="none"),
         translation_review=TranslationReviewConfig(profile="off"), episode_stem="clip", source_quality="auto")
     meta = pipeline.generate_subtitles(media, output_dir=tmp_path / "out", config=cfg,
@@ -588,7 +590,7 @@ def test_recovery_branch_receives_the_alignment(tmp_path, monkeypatch):
     from nvidia_transcribe.translation import TranslationConfig
     from nvidia_transcribe.translation_review import TranslationReviewConfig
     from test_moss_recording import build
-    from test_recognition_hints import ASR, TRACK
+    from test_recognition_hints import ASR, TRACK, fake_clips
     media = tmp_path / "episode.wav"
     media.write_bytes(b"media")
     first = build("".join(f"[{i*2+1}][S01]{t}[{i*2+2}]" for i, t in enumerate(ASR)))
@@ -596,6 +598,7 @@ def test_recovery_branch_receives_the_alignment(tmp_path, monkeypatch):
     monkeypatch.setattr(rh, "read_track", lambda media, t: [cue(x, i*2+1, i*2+2) for i, x in enumerate(TRACK)])
     monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
     monkeypatch.setattr(pipeline, "process_moss_media", lambda path, **kw: {"contract": first, "resume": "reused"})
+    monkeypatch.setattr(rh, "recognize_clips", fake_clips(first, []))
     seen = {}
     def recover(contract, **kw):
         seen.update(kw)

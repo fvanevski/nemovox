@@ -33,7 +33,7 @@ Every call to a reasoning model is a named use. The optional top-level `reasonin
 
 | Use | What it does | Effort | Thinking | Answer limit (includes thinking) |
 |---|---|---|---:|---:|
-| `recognition_names` | proposes misheard names for a second recognition pass | low | 2048 | 8192 |
+| `recognition_names` | proposes misheard names to listen for again | low | 2048 | 8192 |
 | `burned_captions` | reads burned-in caption sheets | none | 0 | sized per sheet |
 | `picture_cards` | finds and checks story cards in the picture | none | 0 | 512 scan, 256 check |
 | `visual_addressee` | who a line is spoken to, from frames | high | 8192 | 12288 |

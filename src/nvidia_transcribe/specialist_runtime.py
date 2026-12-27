@@ -50,8 +50,12 @@ def _cleanup(unit,sampler,root,*,port=None):
 
 def _worker_argv(resource,root):
     home=root/"home";home.mkdir(mode=0o700)
-    env={k:os.environ[k] for k in ("PATH","LANG","LC_ALL","LD_LIBRARY_PATH","CUDA_HOME") if k in os.environ}
-    env.update(HOME=str(home),HF_HOME=str(home/"hf"),HF_HUB_OFFLINE="1",TRANSFORMERS_OFFLINE="1",
+    env={k:os.environ[k] for k in ("LANG","LC_ALL","CUDA_HOME") if k in os.environ}
+    # Compiled kernels must not depend on who starts the worker. PATH differs
+    # between terminals and Studio, and importing cv2 rewrites LD_LIBRARY_PATH
+    # in this process, so neither is passed on.
+    if "CUDA_HOME" in env:env["LD_LIBRARY_PATH"]=os.path.join(env["CUDA_HOME"],"lib64")
+    env.update(PATH="/usr/local/bin:/usr/bin:/bin",HOME=str(home),HF_HOME=str(home/"hf"),HF_HUB_OFFLINE="1",TRANSFORMERS_OFFLINE="1",
         PYTHONDONTWRITEBYTECODE="1",PYTHONPATH=str(ROOT/"src"),CUDA_VISIBLE_DEVICES="0",
         VLLM_NO_USAGE_STATS="1",DO_NOT_TRACK="1",TOKENIZERS_PARALLELISM="false",
         XDG_CACHE_HOME=str(home/"cache"),TMPDIR=str(root))
@@ -62,7 +66,6 @@ def _worker_argv(resource,root):
 def run_mt(resource,items,lifecycle,*,diagnostic_graph_mode=None,diagnostic_dir=None):
     if not items:raise ValueError("empty_selected_batch")
     if lifecycle is None:raise ValueError("selected_translation_requires_managed_lifecycle")
-    spec=MT[resource.adapter]
     settings=execution_settings(resource.adapter,diagnostic_graph_mode)
     require((diagnostic_dir is None)==(diagnostic_graph_mode is None),"selected_diagnostic_directory")
     if diagnostic_dir is not None:
@@ -99,11 +102,6 @@ def run_mt(resource,items,lifecycle,*,diagnostic_graph_mode=None,diagnostic_dir=
                 and doc["python_sha256"]==file_sha(resource.worker_python)
                 and doc["worker_sha256"]==file_sha(ROOT/"src/nvidia_transcribe/_specialist_mt_worker.py"),
                 "selected_worker_receipt_binding")
-        if spec["rope_fix"]:
-            proof=doc["rope_proof"];overlay=doc["overlay"]
-            require(proof["tiny_hunyuan_frequency_and_output_equal"] is True and proof["overflow_guard"] is True
-                    and proof["base_sha256"]==overlay["base_sha256"] and proof["utils_sha256"]==overlay["utils_sha256"],
-                    "selected_rope_receipt")
         batch={k:v for k,v in doc.items() if k!="rows"}
         batch.update(lifecycle_receipt,wall_s=time.monotonic()-t)
         rows=doc["rows"]

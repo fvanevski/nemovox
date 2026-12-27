@@ -132,7 +132,7 @@ def recognize(tmp_path, monkeypatch, cards=()):
     monkeypatch.setattr(rh, "read_track", lambda media, track: [
         *(track_cue(i, t) for i, t in enumerate(TRACK)), *cards])
     return rh.recognize("m.mkv", output_dir=tmp_path, policy="auto", language="zh",
-                        run_pass=Passes(HINTED), resume=True, root=tmp_path / "store")
+                        **Passes(HINTED).both, resume=True, root=tmp_path / "store")
 
 
 def test_record_binds_the_alignment_and_is_stable_on_resume(tmp_path, monkeypatch):

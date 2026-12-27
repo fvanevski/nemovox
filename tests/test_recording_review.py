@@ -3288,6 +3288,64 @@ def test_pressure_preview_from_unbound_primary_reaches_proposal_and_replay(tmp_p
         run(rows,replay,physical_display_budgets=budgets)
 
 
+@pytest.mark.parametrize("translation_fails", [False,True])
+def test_layout_is_measured_once_during_translation(tmp_path,monkeypatch,translation_fails):
+    import threading
+    from nvidia_transcribe import subtitle_pipeline as pipeline, presentation
+    from nvidia_transcribe.moss_recording import build_native_recording
+    from nvidia_transcribe.subtitles import SubtitleConfig
+    from specialist_fakes import install_mt, pipeline_bindings
+
+    media=tmp_path/"clip.mkv"
+    media.write_bytes(b"recording-bound synthetic media fixture")
+    source={"path":str(media),"content_sha256":hashlib.sha256(media.read_bytes()).hexdigest(),
+            "fingerprint_sha256":"a"*64,"duration_s":30.0}
+    recording=build_native_recording(source,"zh",{"model":"local"},
+        {"text":"[1][S01]必须在桥关闭之前离开。[3.1]","generated_tokens":120,
+         "max_new_tokens":4096,"prompt_len":200,"max_input_tokens":131072},30.0,"audio")
+    raw=tmp_path/"recording.json"
+    raw.write_text(json.dumps(recording),encoding="utf-8")
+    primary="Leave before the bridge closes."
+    install_mt(monkeypatch,{recording["utterances"][0]["id"]:primary})
+    doc={"schema":presentation.SCHEMA,"media_fingerprint_sha256":source["fingerprint_sha256"],
+         "media_content_sha256":source["content_sha256"],"duration_s":30.0,
+         "frame_size":[1920,1080],"active_picture":None,"samples":[],
+         "status":"sampled","caption_status":"unknown","known_scene_boundaries_s":[]}
+    started,translated,calls=threading.Event(),threading.Event(),[]
+    def observe(path,actual_source,*,intervals,cancelled):
+        started.set()
+        assert translated.wait(10)
+        stopped=threading.Event()
+        while translation_fails and not cancelled() and not stopped.wait(.01):
+            pass
+        calls.append((actual_source==source,bool(intervals),cancelled()))
+        return deepcopy(doc)
+    monkeypatch.setattr(presentation,"observe_media",observe)
+    original=pipeline.translate_utterances
+    def translate(*a,**kw):
+        assert started.wait(10)
+        try:
+            if translation_fails:
+                raise RuntimeError("translation failed")
+            return original(*a,**kw)
+        finally:
+            translated.set()
+    monkeypatch.setattr(pipeline,"translate_utterances",translate)
+    cfg=pipeline.SubtitlePipelineConfig(source_quality="off",review_evidence="off",signs="off",
+        translation_review=config(),subtitles=SubtitleConfig(ass_layout="auto"))
+    client=Model(lambda t,p:{"corrected_text":primary})
+    go=lambda:pipeline.generate_subtitles(media,recording_contract_path=raw,output_dir=tmp_path/"job",
+        **pipeline_bindings(monkeypatch,client,cfg))
+    if translation_fails:
+        with pytest.raises(RuntimeError,match="translation failed"):
+            go()
+        assert not (tmp_path/"job"/"presentation.observations.json").exists()
+    else:
+        go()
+        assert json.loads((tmp_path/"job"/"presentation.observations.json").read_text())==doc
+    assert calls==[(True,True,translation_fails)]
+
+
 @pytest.mark.parametrize("pressure_enabled,evidence_enabled", [(False,True),(True,True),(True,False)])
 def test_fixed_layout_pressure_preserves_ordinary_presentation_acquisition(
         tmp_path,monkeypatch,pressure_enabled,evidence_enabled):

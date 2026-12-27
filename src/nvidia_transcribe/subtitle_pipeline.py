@@ -5,8 +5,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 import time
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
@@ -293,10 +294,15 @@ def _review_binding_admitted(cfg, lifecycle_resources) -> bool:
 def _recognize_with_hints(media, *, out_dir, cfg, asr_resource, lifecycle, lifecycle_resources,
                           text_client, first=None, first_dir=None):
     """Recognition with the tiered hints; returns contract, receipt, input refs and a note."""
-    def run_pass(*, output_dir, hotwords):
+    def run_pass(*, output_dir):
         return provenance.recording_call(process_moss_media, media, output_dir=output_dir,
             resource=asr_resource, lifecycle=lifecycle, source_language=cfg.source_language,
-            audio_stream_index=cfg.audio_stream_index, resume=cfg.resume, hotwords=hotwords)
+            audio_stream_index=cfg.audio_stream_index, resume=cfg.resume)
+
+    def run_clips(windows, *, first, output_dir, hotwords):
+        return recognition_hints.recognize_clips(media, windows, source=first["source"], hotwords=hotwords,
+            output_dir=output_dir, resource=asr_resource, lifecycle=lifecycle, language=cfg.source_language,
+            audio_stream_index=cfg.audio_stream_index, resume=cfg.resume)
 
     hint_resource = (lifecycle_resources or {}).get("translation_review")
     hint_client = None
@@ -328,7 +334,8 @@ def _recognize_with_hints(media, *, out_dir, cfg, asr_resource, lifecycle, lifec
             )
     contract, receipt, recording_dirs = recognition_hints.recognize(
         media, output_dir=out_dir, policy=cfg.recognition_hints,
-        language=normalize_language_code(cfg.source_language), run_pass=run_pass, resume=cfg.resume,
+        language=normalize_language_code(cfg.source_language), run_pass=run_pass, run_clips=run_clips,
+        resume=cfg.resume,
         text_client=hint_client, first=first, first_dir=first_dir,
         burned_caption_provider=burned_provider)
     note = ""
@@ -520,6 +527,8 @@ def generate_subtitles(
     )
     from nvidia_transcribe.caption_context import merge_frame_observations, static_context
     observations_path = out_dir / "presentation.observations.json"
+    inspect_for_ass = (cfg.subtitles.ass_layout == "auto"
+                       and "ass" in {f.strip().lower() for f in cfg.formats})
     presentation_observations = None
     presentation_loaded = False
 
@@ -528,6 +537,33 @@ def generate_subtitles(
                                  merge_frame_observations,
                                  project_burned_caption_observations)
         scope.bind(observations_path, "presentation", operation, inputs=prior)
+
+    layout_measurement = {}
+
+    def occurrence_intervals(contract_doc):
+        from nvidia_transcribe.subtitles import _resolve_utterance_timing
+        return [t[:2] for t in map(_resolve_utterance_timing,contract_doc.get("utterances") or [])
+                if t[0] is not None]
+
+    @contextmanager
+    def measuring_layout(contract_doc):
+        """Measure the picture on the CPU while the translation model has the GPU."""
+        source=contract_doc.get("source") or {}
+        if (not inspect_for_ass or media_path is None or not source.get("fingerprint_sha256")
+                or presentation_loaded or (cfg.resume and observations_path.is_file())):
+            yield
+            return
+        from concurrent.futures import ThreadPoolExecutor
+        stop=threading.Event()
+        inputs=(source,occurrence_intervals(contract_doc))
+        with ThreadPoolExecutor(1) as pool:
+            layout_measurement.update(inputs=inputs,future=pool.submit(observe_media,media_path,source,
+                intervals=inputs[1],cancelled=stop.is_set))
+            try:
+                yield
+            except BaseException:
+                stop.set()
+                raise
 
     def load_presentation(contract_doc, *, acquire):
         nonlocal presentation_observations, presentation_loaded
@@ -547,10 +583,11 @@ def generate_subtitles(
                 verify_media_source(media_path,source)
         if (acquire and presentation_observations is None and media_path is not None
                 and source.get("fingerprint_sha256")):
-            from nvidia_transcribe.subtitles import _resolve_utterance_timing
-            intervals=[t[:2] for t in map(_resolve_utterance_timing,contract_doc.get("utterances") or [])
-                       if t[0] is not None]
-            presentation_observations=observe_media(media_path,source,intervals=intervals)
+            intervals=occurrence_intervals(contract_doc)
+            measured=layout_measurement.pop("future",None)
+            presentation_observations=(measured.result() if measured is not None
+                and layout_measurement["inputs"]==(source,intervals)
+                else observe_media(media_path,source,intervals=intervals))
             _atomic_write(observations_path,json.dumps(presentation_observations,ensure_ascii=False,indent=2))
             bind_presentation("generated")
         if not cfg.re_render_only and presentation_observations is not None:
@@ -816,7 +853,7 @@ def generate_subtitles(
             resume=cfg.resume_translation, config_sha=provenance.effective_digest(primary_config, lifecycle_resources))
             if primary_config.backend == "specialist" and not is_english_source_to_english(src_lang, cfg.target_language)
             else nullcontext())
-        with mt_observer:
+        with measuring_layout(contract), mt_observer:
             translated_utts, trans_summary = translate_utterances(
                 translation_input,
                 source_language=src_lang,
@@ -1050,8 +1087,6 @@ def generate_subtitles(
     # rendering (including salvage) must not rewrite selected English.
     # Review and renderer share the same admitted document, sampled at most
     # once. Offline rendering without media remains inference/acquisition-free.
-    inspect_for_ass = (cfg.subtitles.ass_layout == "auto"
-                       and "ass" in {f.strip().lower() for f in cfg.formats})
     load_presentation(translated_contract,acquire=inspect_for_ass)
 
     validate_interpretation(translated_contract)

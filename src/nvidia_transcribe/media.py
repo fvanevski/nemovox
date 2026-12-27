@@ -7,13 +7,41 @@ import json
 import os
 import subprocess
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 
 class MediaInspectionError(RuntimeError):
     """Raised when input media cannot be probed, lacks an audio stream, or extraction fails."""
+
+
+# Whole-recording decodes use the GPU's video decoder. Decoding is exact by
+# specification, so the CPU gives the same frames when it is unavailable.
+DECODERS = (("-hwaccel", "cuda", "-xerror"), ())
+STILL_WORKERS = 8
+
+
+def still_jpegs(media_path: str | Path, moments: Sequence[tuple[float, Path]]) -> list[bytes | None]:
+    """One JPEG per (time, file), read in parallel; None where no frame could be read.
+
+    Isolated frames stay on the CPU: starting the GPU decoder costs more than the seek.
+    """
+    def read(moment):
+        seconds, path = moment
+        path.unlink(missing_ok=True)
+        try:
+            subprocess.run(
+                ["ffmpeg", "-nostdin", "-v", "error", "-threads", "4", "-ss", f"{seconds:.3f}",
+                 "-i", str(media_path), "-map", "0:V:0", "-frames:v", "1",
+                 "-vf", "scale='min(960,iw)':-2", "-q:v", "4", "-y", str(path)],
+                capture_output=True, timeout=20, check=True)
+            return path.read_bytes() or None
+        except (OSError, subprocess.SubprocessError):
+            return None
+    with ThreadPoolExecutor(STILL_WORKERS) as pool:
+        return list(pool.map(read, moments))
 
 
 @dataclass(frozen=True)

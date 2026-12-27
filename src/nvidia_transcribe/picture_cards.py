@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 from dataclasses import asdict
@@ -25,6 +26,7 @@ import cv2
 import numpy as np
 
 from nvidia_transcribe import reasoning_uses
+from nvidia_transcribe.media import DECODERS, still_jpegs
 from nvidia_transcribe.ninfer_messages_client import RequestNotSent, image_content_block
 
 SCHEMA = "nemovox-picture-cards/v1"
@@ -326,13 +328,21 @@ def _sample_frames(media: Path, out_dir: Path, *, step_s: int = DEFAULT_STEP_S, 
     out_dir.mkdir(parents=True, exist_ok=True)
     existing = sorted(out_dir.glob("f_*.jpg"))
     if not existing:
-        fps = f"1/{max(1, int(step_s))}"
-        subprocess.run(
-            ["ffmpeg", "-nostdin", "-v", "error", "-i", str(media),
-             "-map", "0:V:0", "-vf", f"fps={fps},scale={width}:-2",
-             "-q:v", "5", "-y", str(out_dir / "f_%05d.jpg")],
-            check=True,
-        )
+        # An interrupted decode must not pass for the whole recording.
+        partial = out_dir.with_name(out_dir.name + ".partial")
+        for decoder in DECODERS:
+            shutil.rmtree(partial, ignore_errors=True)
+            partial.mkdir()
+            done = subprocess.run(
+                ["ffmpeg", "-nostdin", "-v", "error", *decoder, "-i", str(media),
+                 "-map", "0:V:0", "-vf", f"fps=1/{max(1, int(step_s))},scale={width}:-2",
+                 "-q:v", "5", "-y", str(partial / "f_%05d.jpg")],
+                check=not decoder, capture_output=True,
+            )
+            if done.returncode == 0:
+                break
+        out_dir.rmdir()
+        partial.rename(out_dir)
         existing = sorted(out_dir.glob("f_*.jpg"))
     return [(float(idx) * step_s + 0.5 * step_s, p) for idx, p in enumerate(existing)]
 
@@ -455,25 +465,22 @@ def scan_picture_cards(
     verified_cards: list[dict[str, Any]] = []
     ver_dir = work_dir / "verify"
     ver_dir.mkdir(parents=True, exist_ok=True)
+    unread = {}
+    for c_idx, cand in enumerate(cands[:max_verify]):
+        if (state["verifications"].get(str(c_idx)) or {}).get("status") != "received":
+            s, e = float(cand["start"]), float(cand["end"])
+            dur = max(0.8, e - s)
+            unread[c_idx] = [round(s + 0.25 * dur, 2), round(s + 0.75 * dur, 2)]
+    stills = iter(still_jpegs(media, [(ts, ver_dir / f"v_{c_idx:03d}_{k}.jpg")
+                                      for c_idx, times in unread.items() for k, ts in enumerate(times)]))
     for c_idx, cand in enumerate(cands[:max_verify]):
         v_key = str(c_idx)
-        prior_v = state["verifications"].get(v_key)
-        if isinstance(prior_v, dict) and prior_v.get("status") == "received":
-            verified_cards.append(prior_v["card"])
+        if c_idx not in unread:
+            verified_cards.append(state["verifications"][v_key]["card"])
             continue
         s, e = float(cand["start"]), float(cand["end"])
-        dur = max(0.8, e - s)
-        times = [round(s + 0.25 * dur, 2), round(s + 0.75 * dur, 2)]
-        imgs: list[bytes] = []
-        for k, ts in enumerate(times):
-            fp = ver_dir / f"v_{c_idx:03d}_{k}.jpg"
-            subprocess.run(
-                ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{ts:.2f}", "-i", str(media),
-                 "-map", "0:V:0", "-frames:v", "1", "-vf", "scale='min(960,iw)':-2", "-q:v", "4", "-y", str(fp)],
-                check=False,
-            )
-            if fp.is_file() and fp.stat().st_size > 0:
-                imgs.append(fp.read_bytes())
+        times = unread[c_idx]
+        imgs = [img for img in (next(stills) for _ in times) if img]
         if len(imgs) < 2:
             continue
         try:
