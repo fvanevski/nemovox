@@ -412,3 +412,40 @@ def test_managed_verified_error_recovery_uses_fresh_owned_scope_and_durable_budg
     assert len(list(tmp_path.glob(".*.ninfer-error-*.json")))==(2 if mode=="repeat_error" else 1)
     if mode=="prior_completion":
         assert json.loads(journal.terminal.read_bytes())["receipt"]["stop_reason"]=="max_tokens"
+
+
+@pytest.mark.parametrize("mode",["normal","error_matched"])
+def test_lost_ownership_at_any_check_settles_nothing(tmp_path,monkeypatch,mode):
+    """Before sending, on receipt and before settling; no caller repeats these checks."""
+    def attempt(position):
+        root=tmp_path/str(position)
+        root.mkdir()
+        checks=[]
+        def check(self):
+            checks.append(len(posts))
+            if len(checks)==position:
+                raise ResourceLifecycleError("ninfer_ownership_or_identity_changed")
+        posts=[]
+        with monkeypatch.context() as patch:
+            client,_,journal,posts=install(root,patch,mode)
+            patch.setattr(Guard,"__call__",check)
+            try:
+                request(client)
+                raised=None
+            except Exception as exc:
+                raised=exc
+        return checks,posts,journal,raised
+    def settled(position):
+        root=tmp_path/str(position)
+        return (root/".review.checkpoint.json.ninfer-terminal").exists() or any(root.glob(".*.ninfer-error-*.json"))
+    checks,_,journal,raised=attempt(0)
+    assert settled(0) and not journal.pending.exists()
+    assert (raised is None)==(mode=="normal")
+    sent=[n for n in checks if n]
+    # At least one check before the request, and two after it.
+    assert len(checks)>len(sent) and len(sent)>=2
+    for position,after in enumerate(checks,1):
+        _,posts,journal,raised=attempt(position)
+        assert isinstance(raised,ResourceLifecycleError)
+        assert len(posts)==after and journal.pending.exists() is bool(after)
+        assert not settled(position)

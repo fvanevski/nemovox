@@ -846,8 +846,10 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
                 entries[uid].pop("supplement_error",None)
                 entries[uid]["supplement_done"]=True
     if pending:
-        # Decisions from a model response are saved; closing flags are derived.
-        (progress.entries if responses else progress.defer)(state,entries)
+        # Save decisions from a model response, and a spent budget: a resume
+        # starts with fresh slots and would decide the skipped groups differently.
+        settled=responses or any("budget_limited_review" in item for item in entries.values())
+        (progress.entries if settled else progress.defer)(state,entries)
     if isinstance(budget_out, dict):
         budget_out["used"] = count
         budget_out["slots"] = slots

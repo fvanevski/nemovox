@@ -240,3 +240,20 @@ def test_a_rejected_picture_answer_keeps_its_basalt_receipt(server):
     assert receipt["accounting_status"] == "native_terminal_retained"
     kept = receipt["completion_attempts"][0]
     assert kept["native_runtime"] == "basalt" and kept["model_thinking_tokens"] is None
+
+
+@pytest.mark.parametrize("position,posts", [(1, 0), (2, 1), (3, 1)])
+def test_lost_ownership_at_any_check_settles_nothing(server, monkeypatch, position, posts):
+    """Before sending, on receipt and before settling; no caller repeats these checks."""
+    client, journal, state = server
+    checks = []
+
+    def check(self):
+        checks.append(1)
+        if len(checks) == position:
+            raise ResourceLifecycleError("ninfer_ownership_or_identity_changed")
+    monkeypatch.setattr(Guard, "__call__", check)
+    with pytest.raises(ResourceLifecycleError):
+        ask(client)
+    assert state["posts"] == posts and journal.pending.exists() is bool(posts)
+    assert not journal.terminal.exists()

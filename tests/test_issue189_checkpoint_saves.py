@@ -6,8 +6,11 @@ import pytest
 
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import ReviewProgress
-from test_issue189_batched_evidence import Evidence, review, silent
-from test_recording_review import Provider
+from test_issue114_corrective_realization import CorrectiveModel, cfg as corrective_config
+from test_issue114_corrective_realization import fixture_rows as corrective_rows
+from test_issue119_caption_packs import nominate_all, rows_for
+from test_issue189_batched_evidence import Evidence, fixture_rows, review, silent
+from test_recording_review import FixtureVision, Model, Provider, config, run, visual_fixture
 
 
 class Killed(BaseException):
@@ -90,3 +93,125 @@ def test_deferred_change_is_written_by_the_next_save_or_flush(tmp_path):
     before = progress.path.stat().st_ino
     progress.flush()
     assert progress.path.stat().st_ino == before
+
+
+class Nothing(Provider):
+    """Every acquisition settles without an observation, but still uses a slot."""
+
+    def collect(self, uid, request):
+        self.requests.append((uid, request))
+        return {"target_id": uid, "request": request, "status": "media_unavailable", "provider": self.identity}
+
+
+@pytest.mark.parametrize("provider_type,budget", [(Provider, 4), (Nothing, 2)])
+def test_death_before_any_model_call_or_acquisition_repeats_nothing(tmp_path, monkeypatch, provider_type, budget):
+    """Whatever finished before the next external step is on disk when that step starts."""
+    def attempt(folder, limit):
+        rows, _ = fixture_rows()
+        model, provider, steps = Evidence(), provider_type(), [0]
+
+        def counted(call):
+            def step(*args, **kwargs):
+                if steps[0] == limit:
+                    raise Killed
+                steps[0] += 1
+                return call(*args, **kwargs)
+            return step
+        model.complete, provider.collect = counted(model.complete), counted(provider.collect)
+        folder.mkdir(exist_ok=True)
+        result = None
+        try:
+            result = run(rows, model, evidence_provider=provider, checkpoint_path=folder / "cp.json",
+                         cfg=config(max_evidence_requests_per_batch=budget))
+        except Killed:
+            pass
+        return result, model.calls, provider.requests
+
+    (expected, report), calls, media = attempt(tmp_path / "whole", None)
+    assert report["status"] == "completed" and len(media) == budget
+    assert bool(report["budget_limited_groups"]) is (provider_type is Nothing)
+    for limit in range(len(calls) + len(media)):
+        folder = tmp_path / str(limit)
+        result, calls1, media1 = attempt(folder, limit)
+        assert result is None
+        # A budget spent inside an unfinished acquisition loop restarts, as it always has.
+        if provider_type is Nothing and 0 < len(media1) < budget:
+            continue
+        (rows, _), calls2, media2 = attempt(folder, None)
+        assert calls1 + calls2 == calls and media1 + media2 == media
+        assert rows == expected
+
+
+def test_packed_captions_are_saved_before_the_next_model_call(tmp_path, monkeypatch):
+    rows = rows_for(5)
+    vision = FixtureVision({"observations": [], "visible_text": [], "caption_absent_frame_ids": ["frame-1"]})
+    path, seen = tmp_path / "cp.json", []
+
+    def propose(t, p):
+        if "supplementary_observations" in p:
+            record, = (w["record"] for w in document(tmp_path)["records"].values())
+            seen.append([uid for uid, e in record["entries"].items() if "supplementary_observation" in e])
+        return nominate_all()(t, p)
+    run(rows, Model(propose), checkpoint_path=path,
+        evidence_provider=visual_fixture(tmp_path, monkeypatch, rows, vision))
+    assert len(vision.calls) == 2 and seen and all(ids == [r["id"] for r in rows] for ids in seen)
+
+
+def test_corrective_reservation_is_on_disk_when_its_request_starts(tmp_path):
+    path, states = tmp_path / "cp.json", []
+
+    class Watching(CorrectiveModel):
+        def complete_without_recovery(self, **kwargs):
+            states.append([slot["status"] for w in document(tmp_path)["records"].values()
+                           for owner in w["record"].get("corrective_realization", {}).values()
+                           for slot in owner["attempts"].values()])
+            return super().complete_without_recovery(**kwargs)
+    run(corrective_rows(), Watching(), cfg=corrective_config(), checkpoint_path=path)
+    assert states and all(s.count("reserved") == 1 for s in states)
+
+
+def test_failed_batch_writes_its_deferred_changes(tmp_path):
+    class Broken(Evidence):
+        def complete(self, *, messages, **kw):
+            if "target_utterances" not in json.loads(messages[-1]["content"]):
+                raise RuntimeError("synthetic")
+            return super().complete(messages=messages, **kw)
+    _, _, report = review(tmp_path, Broken(), Nothing())
+    assert report["status"] == "completed_with_errors"
+    record, = (w["record"] for w in document(tmp_path)["records"].values())
+    assert all(e.get("supplement_done") is True for e in record["entries"].values())
+
+
+def test_failed_write_stays_pending(tmp_path, monkeypatch):
+    progress = ReviewProgress(tmp_path / "cp.json", False)
+    progress.defer(progress.admit({"b": 1}, [], []), {"a": {}})
+    with monkeypatch.context() as patch:
+        patch.setattr("nvidia_transcribe.review_execution.os.fsync", lambda _: (_ for _ in ()).throw(OSError("full")))
+        with pytest.raises(OSError):
+            progress.flush()
+    assert not progress.path.exists()
+    progress.flush()
+    assert progress.path.exists()
+
+
+def test_frames_keep_their_requested_order(tmp_path, monkeypatch):
+    import hashlib
+    import subprocess
+    import time
+    from nvidia_transcribe import review_evidence
+    rows = rows_for(1)
+    vision = FixtureVision({"observations": [], "visible_text": [], "caption_absent_frame_ids": ["frame-1"]})
+    provider = visual_fixture(tmp_path, monkeypatch, rows, vision)
+    started = []
+
+    def extract(command, **_):
+        seek = command[command.index("-ss") + 1]
+        started.append(seek)
+        time.sleep(0.03 / len(started))  # later frames finish first
+        return subprocess.CompletedProcess(command, 0, stdout=b"\xff\xd8\xff" + seek.encode())
+    monkeypatch.setattr(review_evidence.subprocess, "run", extract)
+    out, _ = run(rows, Model(nominate_all()), evidence_provider=provider, checkpoint_path=tmp_path / "cp.json")
+    frames = out[0]["translation_review_evidence"]["frames"]
+    seeks = [f["requested_seek_s"] for f in frames]
+    assert len(frames) > 2 and seeks == sorted(seeks)
+    assert [f["sha256"] for f in frames] == [hashlib.sha256(b"\xff\xd8\xff" + f"{s:.3f}".encode()).hexdigest() for s in seeks]
