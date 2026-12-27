@@ -4,7 +4,10 @@ import json
 import pytest
 
 from nvidia_transcribe import term_consistency as tc
+from nvidia_transcribe.reasoning_uses import BUILT_IN
 from nvidia_transcribe.recording_context import digest
+
+CONTROLS = BUILT_IN.controls(tc.USE)
 
 
 def row(i, source, english, status="corrected", **extra):
@@ -449,7 +452,7 @@ def test_a_name_spelled_in_one_line_and_translated_in_another_is_put_to_the_mode
 def test_a_track_without_such_names_keeps_its_single_ordinary_request():
     rows = track(TERMS)
     [w] = tc.plan(rows, {r["id"] for r in rows})["windows"]
-    assert "name_families" not in w and tc.request(w)["messages"][0]["content"] == tc.PROMPT
+    assert "name_families" not in w and tc.request(w, CONTROLS)["messages"][0]["content"] == tc.PROMPT
 
 
 def test_a_string_straddling_two_names_is_not_a_shared_name():
@@ -569,7 +572,7 @@ def test_a_finished_pass_is_checked_against_the_track_and_requests_it_recorded(m
     report, _, _, _ = tc.acquire(client, progress, rows, {r["id"] for r in rows}, {})
     record = json.loads(json.dumps(progress.term_consistency))
     record["plan"]["windows"][-1]["lines"][0]["english"] = "Another line."
-    record["stages"][-1]["request"] = tc.request(record["plan"]["windows"][-1])
+    record["stages"][-1]["request"] = tc.request(record["plan"]["windows"][-1], CONTROLS)
     report = {**tc.summary(record, record["edits"], record["dispositions"]), "status": "completed"}
     with pytest.raises(ValueError):
         tc.peel(checkpoint(record), rows, report)
@@ -604,7 +607,7 @@ def test_the_request_shows_every_line_with_the_string_and_the_dialogue_around_it
 
 def test_every_string_needs_one_explicit_answer():
     w = family_window()
-    groups = tc.request(w)["response_format"]["schema"]["properties"]["groups"]
+    groups = tc.request(w, CONTROLS)["response_format"]["schema"]["properties"]["groups"]
     assert groups["minItems"] == groups["maxItems"] == len(w["name_families"])
     assert groups["items"]["properties"]["relation"]["enum"] == ["shared_name", "title_and_short_form", "unrelated"]
     assert "relation" in groups["items"]["required"]
@@ -640,7 +643,7 @@ def test_a_review_finished_with_an_earlier_family_question_stays_valid():
     for f in window["name_families"]:
         del f["other"]
     window["lines"] = [line for line in window["lines"] if line["id"] in held]
-    stage["request"] = {**tc.request(window), "response_format": {"type": "json_object"}}
+    stage["request"] = {**tc.request(window, CONTROLS), "response_format": {"type": "json_object"}}
     stage["request"]["messages"][0]["content"] = "An earlier question."
     record["edits"][0]["stage_sha256"] = digest(stage)
     rows[32]["translation_term_consistency"]["stage_sha256"] = digest(stage)
@@ -858,7 +861,7 @@ def test_a_finished_pass_keeps_such_an_edit_it_delivered():
     frozen = tc.plan(rows, {r["id"] for r in rows})
     frozen["windows"] = frozen["windows"][:1]
     response = reply(realm_group("u102", "Try some Highest Heaven tea from my Shangcang."))
-    stage = {"request": tc.request(frozen["windows"][0]), "status": "received",
+    stage = {"request": tc.request(frozen["windows"][0], CONTROLS), "status": "received",
              "response": response, "response_sha256": digest(response)}
     assert tc.outcome(frozen, [stage])[0] == []
     recorded = [{"status": "received", "groups": [{"group": 0, "rejected": []}]}]

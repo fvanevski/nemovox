@@ -137,6 +137,17 @@ def private_qwen_config(root,snapshot,*,api_key):
     with os.fdopen(fd,"w",encoding="utf-8") as f:f.write(new);f.flush();os.fsync(f.fileno())
     return path
 
+def private_basalt_config(root,snapshot,*,api_key):
+    from nvidia_transcribe.basalt_runtime import private_config_text
+    text=private_config_text(snapshot.config_text,snapshot.checkpoint.path)
+    snapshot.check()
+    # The key travels in an owner-only file: never in the argument list, which
+    # other local users can read, and never in the configuration.
+    for name,value in (("selected.json",text),("session.key",api_key+"\n")):
+        fd=os.open(root/name,os.O_CREAT|os.O_EXCL|os.O_WRONLY|os.O_NOFOLLOW,0o600)
+        with os.fdopen(fd,"w",encoding="utf-8") as f:f.write(value);f.flush();os.fsync(f.fileno())
+    return root/"selected.json"
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         raise ValueError("selected_endpoint_redirect")
@@ -160,6 +171,7 @@ def _health(api_key):
     h=get("/health")
     healthy=(isinstance(h,str) and h.lower() in {"ok","ready","healthy"}) or (
         isinstance(h,dict) and h.get("ready") is not False
+        and h.get("loaded") is not False
         and not any(h.get(k) is True for k in ("loading","model_loading","is_loading"))
         and (h.get("ready") is True or str(h.get("status","")).lower() in {"ok","ready","healthy","running"}))
     if not healthy:return False
@@ -187,6 +199,10 @@ def _health(api_key):
     require(isinstance(m,dict) and [row.get("id") for row in m.get("data",[]) if isinstance(row,dict)]==["chat"],
             "selected_endpoint_model_identity")
     auth_checks["models_authenticated"]=200
+    # Basalt states which efforts this model has; NInfer does not.
+    efforts=(m["data"][0].get("reasoning") or {}).get("supported_efforts")
+    if isinstance(efforts,list) and all(isinstance(e,str) for e in efforts):
+        auth_checks["supported_efforts"]=efforts
     return auth_checks
 
 class _OwnedReviewGuard:
@@ -200,6 +216,7 @@ class _OwnedReviewGuard:
         self.runtime_identity = runtime_identity
         self.endpoint = QWEN4_ENDPOINT
         self._api_key = api_key
+        self.supported_efforts = None
         self._ownership_failed = False
 
     def __call__(self):
@@ -228,21 +245,37 @@ class _OwnedReviewGuard:
 
 @contextmanager
 def qwen4_session(resource,lifecycle,snapshot):
+    """One owned reasoning server, NInfer or Basalt, on the shared private port."""
+    from nvidia_transcribe.model_resources import REASONING_ADAPTERS
     from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
-    require(resource.adapter=="ninfer_qwen4" and resource.model=="chat"
+    basalt=resource.adapter=="basalt"
+    require(resource.adapter in REASONING_ADAPTERS and resource.model=="chat"
             and resource.endpoint==QWEN4_ENDPOINT,"selected_qwen4_resource")
     require(snapshot.binding==resource.fingerprint(),"selected_qwen4_snapshot_binding")
     from nvidia_transcribe.selected_models import stat_identity
     snapshot.check(content=True)
     require(not listeners(QWEN4_PORT),"selected_qwen4_port_already_bound")
     api_key=secrets.token_hex(32)
-    root=scratch("q4");cfg=private_qwen_config(root,snapshot,api_key=api_key)
+    root=scratch("q4")
+    if basalt:
+        from nvidia_transcribe.basalt_runtime import MIN_FREE_MIB,RUNTIME_MAX_S
+        cfg=private_basalt_config(root,snapshot,api_key=api_key)
+        # The listener is the Python server; the engine binary is its child.
+        exe=snapshot.python.path
+        argv=snapshot.argv(cfg,root/"session.key")
+        kind,min_free,runtime_max_s="basalt",MIN_FREE_MIB,RUNTIME_MAX_S
+        model=Path(snapshot.checkpoint.path).name
+    else:
+        cfg=private_qwen_config(root,snapshot,api_key=api_key)
+        exe=snapshot.engine.path
+        argv=[exe,"--config",str(cfg)]
+        kind,min_free,runtime_max_s="qwen4",QWEN4["min_free_mib"],QWEN4["runtime_max_s"]
+        model=QWEN4["model"]
     cfg_stat=stat_identity(cfg);cfg_sha=file_sha(cfg)
-    exe=snapshot.engine.path
     before=time.monotonic()
     # The caller holds the cooperative lifecycle lock through this context.
-    sampler=SampledGPU(QWEN4["min_free_mib"])
-    unit=OwnedUnit(root,"qwen4",[exe,"--config",str(cfg)],snapshot.cwd,runtime_max_s=QWEN4["runtime_max_s"],
+    sampler=SampledGPU(min_free)
+    unit=OwnedUnit(root,kind,argv,snapshot.cwd,runtime_max_s=runtime_max_s,
                    journal=lifecycle.selected_journal,baseline=sampler.before,port=QWEN4_PORT)
     ok=False;requests_started=False;release_verified=False;auth_checks=None
     try:
@@ -268,9 +301,10 @@ def qwen4_session(resource,lifecycle,snapshot):
                     require(stat_identity(cfg)==cfg_stat,"selected_ninfer_private_config_drift")
                 except (OSError,ValueError) as exc:
                     raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
-                _assert_ninfer_owner(unit,snapshot,QWEN4_PORT)
+                _assert_reasoning_owner(unit,snapshot,QWEN4_PORT,exe)
             guard = _OwnedReviewGuard(check_owner,root,unit.invocation,api_key=api_key,
                                       runtime_identity=snapshot.identity)
+            guard.supported_efforts=auth_checks.get("supported_efforts") if isinstance(auth_checks,dict) else None
             guard();requests_started=True
             yield guard
             # The canonical review loop can retain primary MT and return a
@@ -284,7 +318,7 @@ def qwen4_session(resource,lifecycle,snapshot):
                         "selected_ninfer_private_config_drift")
             except (OSError,ValueError,subprocess.SubprocessError) as exc:
                 raise ResourceLifecycleError("qwen4_installation_changed_during_execution") from exc
-            receipt.update(identity=snapshot.identity,model=QWEN4["model"],
+            receipt.update(identity=snapshot.identity,model=model,
                 runtime=snapshot.receipt(),private_config_sha256=cfg_sha,
                 startup_s=locals().get("startup_s"),wall_s=time.monotonic()-before,
                 ready=requests_started,stage_completed=ok,
@@ -302,8 +336,8 @@ def qwen4_session(resource,lifecycle,snapshot):
         if ok and release_verified:shutil.rmtree(root)
 
 
-def _assert_ninfer_owner(unit,snapshot,port):
-    unit.assert_listener(port,snapshot.engine.path)
+def _assert_reasoning_owner(unit,snapshot,port,exe):
+    unit.assert_listener(port,exe)
     u=unit.state()
     require(u["SubState"]!="exited" and
             str(Path(f"/proc/{int(u['MainPID'])}/cwd").resolve(strict=True))==snapshot.cwd,

@@ -169,22 +169,28 @@ behavior or permission to disregard a current validator.
   cancellation. No implicit default budget increase, retry, new inference or
   lifecycle/receipt bypass follows from this principle.
 
-## Development Contract: One General-Purpose Reasoning Resource
+## Development Contract: One Reasoning Route, Configured per Use
 
-Operator clarification, 2026-12-09; prospective architectural requirement.
-The promoted Qwen4-35B-A3B NInfer setup is the single general-purpose
-text-generation reasoning resource for Nemovox, not merely the review
-model. Use one canonical configured resource identity and owned native
-client/lifecycle implementation for general-purpose reasoning wherever
-needed, including active production, optional mechanisms and new research
-tools. Functional roles and stage-specific prompts, schemas, thinking
-budgets, completion bounds and modality controls may differ without
-creating a separate model setup. Vision shares the same admitted resource
-when needed. No hidden fallback, legacy endpoint/model overrides, parallel
+Operator clarification, 2026-12-09, revised by operator decision 2026-12-26
+(#189): each reasoning use may select its own configured runtime and model.
+Every general-purpose reasoning call is a named use in `reasoning_uses.py`,
+with its built-in effort, thinking limit and answer limit. The `reasoning`
+section of the model-resource configuration may change those settings and the
+resource per use; what it omits keeps the built-in value. By default the
+Qwen4-35B-A3B Basalt setup serves review and every other use except
+`picture_cards` and `visual_addressee`, which run on the Qwen4-35B-A3B NInfer
+setup (operator decision after the #189 episode trial). A new call site adds
+a named use; it does not hard-code controls or construct its own client.
+All uses share one owned client, lifecycle, attempt journal and loopback
+endpoint, whichever supported local runtime (NInfer or Basalt) serves them.
+One reasoning model runs at a time: switching releases the running session
+and admits the next, and receipts show which uses each session served.
+Choosing a resource is explicit configuration, bound into checkpoints and
+receipts. No hidden fallback, legacy endpoint/model overrides, parallel
 generic client or silent model substitution. Retire unsupported routes
-and their consumers or migrate genuinely useful functions to the shared
-resource; do not simply alias an endpoint while retaining a distinct
-unowned adapter/lifecycle.
+and their consumers; do not simply alias an endpoint while retaining a
+distinct unowned adapter/lifecycle. Availability of a second runtime is not
+evidence of its quality: changing a default needs representative evaluation.
 
 Specialist ASR, dedicated primary/failure-only MT, acoustic/embedding
 and deterministic processing retain their independently justified roles.
@@ -202,8 +208,8 @@ external assessment, if a separate model is genuinely required for
 independent evidence, is a separately authorized research instrument,
 not another application inference role. Explicitly explain necessity,
 identity, isolation, cost and authority before use; do not substitute
-same-model self-grading for independent evidence. Use only the promoted
-owned Qwen4 resource for application reasoning/vision inference and exact
+same-model self-grading for independent evidence. Use only configured
+owned reasoning resources for application reasoning/vision inference and exact
 frozen answer keys for deterministic scoring.
 
 ## Development Contract: Evidence-Driven Experimental Refinement
@@ -421,12 +427,12 @@ in issue bodies, handoffs and research artifacts prospectively.
 - Convert excerpt-relative timestamps to absolute media timestamps using recorded crop offsets (`source_offset_s`).
 - Never fabricate missing timestamps, confidence scores, or speaker mappings.
 - Keep CPU-only unit tests strictly separated from live GPU inference tests (`-m "not gpu"`).
-- For bounded meaning-first QC use the selected owned NInfer native Messages client (`wire_protocol="ninfer_messages"`), explicit JSON Schema, disabled thinking or a bounded positive budget with application answer reserve. Correlate each physical request with actual fresh native start/done log rows, response identity, usage and controls. No generic fallback, unbounded thinking or replay of an ambiguous attempt.
+- For bounded meaning-first QC use the owned native Messages client of the configured reasoning resource (`wire_protocol="ninfer_messages"`), explicit JSON Schema, disabled thinking or a bounded positive budget with application answer reserve. Correlate each physical request with the runtime's own fresh evidence (NInfer start/done log rows; Basalt request history, counters and terminal log line), response identity, usage and controls. No generic fallback, unbounded thinking or replay of an ambiguous attempt.
 - For isolated-worktree CPU and Studio tests, run from the candidate root with `PYTHONPATH=src:.` and the intended interpreter via `python -m pytest` (including the separate `.venv-studio` interpreter). Verify package and root-level `scripts.*` imports resolve to the candidate worktree rather than the main checkout. A green test using main's source is not candidate validation.
 - Inspect all required local model assets before invoking workers; offline environment variables are not proof against every loader's implicit downloads.
 - Exclude model weights, full-length media, `.venv`, large audio/logs, and secrets from Git commits and evidence archives.
 - Treat `configs/model-resources.example.json` as the public template and `configs/model-resources.local.json` (or `NEMOVOX_MODEL_RESOURCES`) as host-specific configuration. Preserve role/adapter compatibility, deterministic configuration precedence; reject retired generic credentials and endpoint overrides; never silently substitute other model endpoints or CPU devices.
-- Resource selection alone is not lifecycle authority. The CLI/Studio job pipeline MUST automatically acquire and release **explicitly Nemovox-owned** model services under verified unit/resource/endpoint/model identity and cooperative locks. GPU admission for selected models is based on measured available VRAM against the admitted stage minimum, not an allowlist of unrelated GPU processes. Resident embeddings, media playback/transcoding and other workloads may coexist when capacity is sufficient. Preserve verified owned-unit release and fresh capacity admission for each acquisition; record device-wide memory changes separately from owned-resource restoration. Never stop/evict unrelated GPU services, bypass ownership admission, downgrade device, or download checkpoints. Temporary NemoVox GPU reassignment MUST NOT expose the resident host LLM endpoint: Qwen4 serves only on its dedicated loopback port 18082 with per-session private authentication and positively checked readiness. Keep the resident LLM, Hindsight and LiteLLM configuration outside this lifecycle. Bind historical journal release to the original owned port; preserve unknown-attempt no-replay and credential containment. See `docs/model-resources/LIFECYCLE.md`.
+- Resource selection alone is not lifecycle authority. The CLI/Studio job pipeline MUST automatically acquire and release **explicitly Nemovox-owned** model services under verified unit/resource/endpoint/model identity and cooperative locks. GPU admission for selected models is based on measured available VRAM against the admitted stage minimum, not an allowlist of unrelated GPU processes. Resident embeddings, media playback/transcoding and other workloads may coexist when capacity is sufficient. Preserve verified owned-unit release and fresh capacity admission for each acquisition; record device-wide memory changes separately from owned-resource restoration. Never stop/evict unrelated GPU services, bypass ownership admission, downgrade device, or download checkpoints. Temporary NemoVox GPU reassignment MUST NOT expose the resident host LLM endpoint: an owned reasoning model serves only on the dedicated loopback port 18082 with per-session private authentication and positively checked readiness. Keep the resident LLM, Hindsight and LiteLLM configuration outside this lifecycle. Bind historical journal release to the original owned port; preserve unknown-attempt no-replay and credential containment. See `docs/model-resources/LIFECYCLE.md`.
 - Keep `README.md`, `web/README.md` and `docs/model-resources/CONFIGURATION.md` consistent with final tested CLI and Studio behavior. Remove superseded aliases and paths when their current use is no longer justified.
 - Host-specific Studio configuration (including `NEMOVOX_STUDIO_PLEX_ROOT` and related library paths) belongs in `~/.config/nemovox/studio.env` for `nemovox-studio.service` (`systemctl --user`), never hardcoded in Git or public issues. Enforce strict root containment (`_within`) and non-destructive atomic sidecar writes (`<media_stem>.<lang>.<ext>`) when publishing into Plex library folders.
 
@@ -436,7 +442,7 @@ MOSS is the normal recording backend. Assess event coverage, including both reco
 
 ### Current production architecture & active roadmap
 
-The canonical production architecture uses MOSS native-event ASR, Hy-MT3 FP8 specialist MT for `fr/ja/zh -> en` (with batched PLaMo NVFP4 fallback only for objectively failed required generation), and one owned Qwen4-35B-A3B NInfer native Messages resource (loopback port `18082`, with wire-level ephemeral prefix-cache breakpoints) for comparative review, visual inspection, burned-caption reading, and picture cards. Bind actual executable and configuration content, model-pack installation continuity (resolved path and filesystem identity), owned session, exact request/response, and native log identity. Full checkpoint hashing is an explicit diagnostic, not ordinary admission. Keep unresolved native intents blocking across backend change, preserve source/MT authority, and reject incompatible review checkpoints.
+The canonical production architecture uses MOSS native-event ASR, Hy-MT3 FP8 specialist MT for `fr/ja/zh -> en` (with batched PLaMo NVFP4 fallback only for objectively failed required generation), and owned Qwen4-35B-A3B native Messages resources that run one at a time on loopback port `18082`: Basalt for comparative review, visual inspection and burned-caption reading, NInfer for picture cards and the visual addressee check (#189 default on this branch; the deployed `main` still uses NInfer for all of them). The `reasoning` configuration section can change the settings or resource of any use. Bind actual executable and configuration content, model-pack installation continuity (resolved path and filesystem identity), owned session, exact request/response, and native log identity. Full checkpoint hashing is an explicit diagnostic, not ordinary admission. Keep unresolved native intents blocking across backend change, preserve source/MT authority, and reject incompatible review checkpoints.
 
 Shipped roadmaps and major milestones on `main` (`2f3ce97f`) include `#64`–`#114`, `#165`, `#175` (burned-caption alignment, dedicated audio adjudication, silence-drift recovery, review prefix caching, recurring-band bounds & high-CPS readability), and `#184` (Studio Plex library source mode & automatic atomic sidecar publish). Active roadmap: [#190](https://github.com/fvanevski/nemovox/issues/190) (`#188` A, `#189` B, `#186` C, `#187` D). Refresh exact live source and issue authority before consequential work.
 

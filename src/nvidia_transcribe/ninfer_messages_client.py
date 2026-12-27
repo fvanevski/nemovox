@@ -264,6 +264,8 @@ class VerifiedNativeError(ResourceLifecycleError):
 
 
 class NInferMessagesTextClient:
+    runtime="ninfer"
+
     def __init__(self,*,base_url,model,timeout_s=600.,reasoning_effort=None,
                  owner_guard,context_limit,api_key=None,owned_local_model=True,attempt_journal=None,
                  recovery_receipt=None):
@@ -368,7 +370,7 @@ class NInferMessagesTextClient:
             raise ResourceLifecycleError("ninfer_concurrent_native_request")
         try:
             if self._poisoned:
-                raise ResourceLifecycleError("ninfer_native_attempt_unverified")
+                raise ResourceLifecycleError(self.runtime+"_native_attempt_unverified")
             try:
                 self.attempt_journal.check_clear()
             except (OSError,ValueError) as exc:
@@ -404,7 +406,7 @@ class NInferMessagesTextClient:
                         self.owner_guard.mark_failed()
                         if isinstance(exc,(KeyboardInterrupt,SystemExit,ResourceLifecycleError)):
                             raise
-                        raise ResourceLifecycleError("ninfer_native_attempt_unverified",type(exc).__name__) from exc
+                        raise ResourceLifecycleError(self.runtime+"_native_attempt_unverified",type(exc).__name__) from exc
                     receipt.update(declared_context_limit=self.context_limit,text_wire_proxy=proxy)
                     attempts.append(receipt)
                     if receipt["stop_reason"]!="max_tokens":
@@ -419,7 +421,7 @@ class NInferMessagesTextClient:
                              "prompt_tokens_details":{"cached_tokens":receipt["cached_prompt_tokens"]},
                              "completion_tokens":receipt["output_tokens"],
                              "completion_tokens_details":{"reasoning_tokens":receipt["reported_thinking_tokens"]}},
-                    "_client_request_diagnostics":{"protocol":"ninfer_anthropic_messages",
+                    "_client_request_diagnostics":{"protocol":self.runtime+"_anthropic_messages",
                         "native_stop_reason":stop,"completion_attempts":attempts,
                         "input_image_count":len(images),"input_images":images,
                         "reasoning_effort_requested":effort,

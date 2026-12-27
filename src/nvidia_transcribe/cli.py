@@ -80,7 +80,6 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--review-evidence-per-batch", type=int, default=3,
                     help="Maximum new evidence requests per batch (0 disables acquisition).")
     gs.add_argument("--visual-max-frames", type=int, default=6)
-    gs.add_argument("--visual-thinking-budget", type=int, default=1024)
     gs.add_argument("--max-chars", type=int, default=42)
     gs.add_argument("--max-lines", type=int, default=2)
     gs.add_argument("--target-cps", type=float, default=18.0)
@@ -244,6 +243,8 @@ def _run(args) -> int:
         else:
             review_resource = registry.resolve("translation_review")
             visual_resource = registry.resolve("visual_inspection")
+        if not args.re_render and not same_language and args.translation_review != "off":
+            registry.check_reasoning_installed()
         activity_resource = registry.resolve("speech_activity") if "speech_activity" in registry.roles else None
         recovery_resources = {role: registry.resolve(role) for role in
                               ("source_overlap", "source_challenger", "source_voice") if role in registry.roles}
@@ -276,7 +277,7 @@ def _run(args) -> int:
             resource_fingerprint=review_resource.fingerprint(),
             context_mode=args.review_context, context_max_bytes=args.review_context_bytes,
             max_evidence_requests_per_batch=args.review_evidence_per_batch,
-            semantic_processing=semantic,
+            semantic_processing=semantic, reasoning=registry.reasoning,
         )
         sub_cfg = render_config
         scfg = SubtitlePipelineConfig(
@@ -299,7 +300,7 @@ def _run(args) -> int:
             adaptive_semantics=args.adaptive_semantics,
             series_glossary=args.series_glossary,
             recognition_hints=args.recognition_hints, signs=args.signs,
-            visual_max_frames=args.visual_max_frames, visual_thinking_budget=args.visual_thinking_budget,
+            visual_max_frames=args.visual_max_frames,
         )
         try:
             res = generate_subtitles(

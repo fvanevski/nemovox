@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
+from nvidia_transcribe import reasoning_uses
 from nvidia_transcribe.ninfer_messages_client import image_content_block
 
 SCHEMA = "visual_addressee/v1"
@@ -214,14 +215,6 @@ def _atomic_write(path: Path, doc: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def _request_budget(client: Any) -> tuple[int, int]:
-    """Match the client's reasoning_effort envelope cleanly."""
-    effort = getattr(client, "reasoning_effort", None)
-    if effort in ("low", "medium", "high", "xhigh"):
-        return (1024, 3072)
-    return (0, 256)
-
-
 def observe_visual_addressees(
     utterances: Sequence[dict[str, Any]],
     *,
@@ -284,15 +277,16 @@ def observe_visual_addressees(
     ckpt = Path(checkpoint_path) if checkpoint_path is not None else None
     frames_dir = (ckpt.parent / "visual-addressee-frames") if ckpt is not None else Path("/tmp/nemovox-visual-addressee")
 
-    thinking_budget, max_tokens = _request_budget(client)
+    controls = reasoning_uses.controls_for(client, "visual_addressee")
+    client = reasoning_uses.for_use(client, "visual_addressee")
     model_fp = str(getattr(client, "execution_fingerprint", "") or "")
     binding = hashlib.sha256(
         json.dumps({
             "schema": SCHEMA,
             "media_name": media.name,
             "model_fp": model_fp,
-            "thinking_budget": thinking_budget,
-            "max_tokens": max_tokens,
+            "controls": controls.wire(),
+            "max_tokens": controls.max_tokens,
             "prompt": SYSTEM_PROMPT,
         }, sort_keys=True).encode("utf-8")
     ).hexdigest()
@@ -364,9 +358,9 @@ def observe_visual_addressees(
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": user_blocks},
                 ],
-                max_tokens=max_tokens,
+                max_tokens=controls.max_tokens,
                 temperature=0.0,
-                thinking_budget=thinking_budget,
+                **controls.wire(include_retry=False),
                 response_format={"type": "json_schema", "schema": RESPONSE_SCHEMA},
             )
             checked += 1

@@ -9,6 +9,7 @@ from copy import deepcopy
 import json
 import re
 
+from nvidia_transcribe import reasoning_uses
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.semantic_processing import unique_object
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
@@ -675,10 +676,9 @@ def _parse_assessment(response,messages,schema,plan):
     return decision,decision["choice"]=="proposal" and not contradiction,contradiction
 
 
-def _controls(name):
-    generation=name=="generation"
-    return {"max_tokens":3072 if generation else 4096,"temperature":0.0,
-            "reasoning_effort":"high" if generation else "xhigh","thinking_budget":1024,
+def _controls(client,stage):
+    controls=reasoning_uses.controls_for(client,stage)
+    return {"max_tokens":controls.max_tokens,"temperature":0.0,**controls.wire(include_retry=False),
             "strict_reasoning_effort":True,"stop_on_whitespace_loop":True}
 
 
@@ -693,7 +693,10 @@ def check_pending(records):
 def _call(client,progress,record,attempts,name,messages,schema,executed,visited):
     _require(name in STAGES,"Unknown corrective attempt stage")
     stage="corrective_generation" if name=="generation" else "corrective_assessment"
-    controls=_controls(name)
+    client=reasoning_uses.for_use(client,stage)
+    # A retained answer is checked with the settings it was requested with; the
+    # review signature already refuses a resume under different ones.
+    controls=(attempts.get(name) or {}).get("controls") or _controls(client,stage)
     binding=digest({"stage":stage,"messages":messages,"schema":schema,"controls":controls})
     if len(_encode({"messages":messages,"schema":schema}).encode())>MAX_INPUT_BYTES:
         _require(name not in attempts,"Retained corrective request exceeds input budget")
@@ -703,7 +706,7 @@ def _call(client,progress,record,attempts,name,messages,schema,executed,visited)
         slot=attempts[name]
         if slot.get("status")!="received":
             raise ResourceLifecycleError("corrective_unresolved_attempt")
-        _require(set(slot)=={"status","binding","request_sha256"} and slot["binding"]==binding,
+        _require(set(slot)-{"controls"}=={"status","binding","request_sha256"} and slot["binding"]==binding,
                  "Corrective request binding mismatch")
         ref=slot["request_sha256"]
         req=_terminal_request(record,ref,(stage,))
@@ -711,7 +714,7 @@ def _call(client,progress,record,attempts,name,messages,schema,executed,visited)
                  "Corrective request projection mismatch")
         return {"choices":req["response"],"_client_request_diagnostics":req["diagnostics"]},ref
     _require(progress is not None,"Missing retained corrective request")
-    attempts[name]={"status":"reserved","binding":binding}
+    attempts[name]={"status":"reserved","binding":binding,"controls":controls}
     progress.save()
     try:
         complete=getattr(client,"complete_without_recovery",client.complete)
@@ -726,12 +729,12 @@ def _call(client,progress,record,attempts,name,messages,schema,executed,visited)
     executed.append((stage,response))
     try:
         ref=progress.request(record,stage,messages,schema,response)
-        attempts[name]={"status":"received","binding":binding,"request_sha256":ref}
+        attempts[name]={"status":"received","binding":binding,"controls":controls,"request_sha256":ref}
         progress.save()
     except Exception as exc:
         # A settled native response without a durable application receipt
         # is not a new opportunity. Block the entire remaining job.
-        attempts[name]={"status":"reserved","binding":binding}
+        attempts[name]={"status":"reserved","binding":binding,"controls":controls}
         raise ResourceLifecycleError("corrective_receipt_unverified",type(exc).__name__) from exc
     return response,ref
 

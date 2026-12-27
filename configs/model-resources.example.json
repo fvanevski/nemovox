@@ -32,12 +32,103 @@
       "runtime_config_path": "/workspace/ninfer-qwen4/qwen4-d7-vl.toml",
       "runtime_cwd": "/workspace/ninfer-qwen4",
       "checkpoint_path": "/workspace/models/neroued-Qwen4-35B-A3B-NInfer/qwen4_35b_a3b.ninfer"
+    },
+    "qwen4_basalt": {
+      "adapter": "basalt",
+      "endpoint": "http://127.0.0.1:18082/v1",
+      "model": "chat",
+      "engine_path": "/workspace/basalt/bin/basalt",
+      "runtime_config_path": "/workspace/basalt/basalt_config.qwen4-unbound-dflash2.json",
+      "runtime_cwd": "/workspace/basalt",
+      "checkpoint_path": "/workspace/models/nokeepai-Qwen4-35B-A3B-Unbound-Basalt/Qwen4-35B-A3B-Unbound-NVFP4-PLE-Q8_0.basalt"
     }
   },
   "roles": {
     "asr": "moss_local",
-    "translation_review": "qwen4_local",
+    "translation_review": "qwen4_basalt",
     "primary_translation": "hy_mt3_local",
     "fallback_translation": "plamo_local"
+  },
+  "reasoning": {
+    "recognition_names": {
+      "effort": "low",
+      "thinking_budget": 2048,
+      "max_tokens": 8192
+    },
+    "burned_captions": {
+      "effort": "none",
+      "thinking_budget": 0
+    },
+    "picture_cards": {
+      "resource": "qwen4_local",
+      "effort": "none",
+      "thinking_budget": 0
+    },
+    "visual_addressee": {
+      "resource": "qwen4_local",
+      "effort": "high",
+      "thinking_budget": 8192,
+      "max_tokens": 12288
+    },
+    "visual_evidence": {
+      "effort": "xhigh",
+      "thinking_budget": 8192,
+      "max_tokens": 12288
+    },
+    "proposal": {
+      "effort": "high",
+      "thinking_budget": 16384,
+      "max_tokens": 24576
+    },
+    "evidence_proposal": {
+      "effort": "high",
+      "thinking_budget": 16384,
+      "max_tokens": 24576
+    },
+    "comparison": {
+      "effort": "high",
+      "thinking_budget": 16384,
+      "max_tokens": 24576
+    },
+    "corrective_generation": {
+      "effort": "high",
+      "thinking_budget": 1024,
+      "max_tokens": 3072
+    },
+    "corrective_assessment": {
+      "effort": "xhigh",
+      "thinking_budget": 1024,
+      "max_tokens": 4096
+    },
+    "term_consistency": {
+      "effort": "high",
+      "thinking_budget": 4096,
+      "max_tokens": 16384
+    },
+    "sign_translation": {
+      "effort": "high",
+      "thinking_budget": 2048,
+      "max_tokens": 8192
+    },
+    "narrative_context": {
+      "effort": "xhigh",
+      "thinking_budget": 2048,
+      "max_tokens": 16384
+    },
+    "continuity_smoothing": {
+      "effort": "xhigh",
+      "thinking_budget": 1024,
+      "max_tokens": 8192
+    },
+    "interpretation": {
+      "effort": "low",
+      "thinking_budget": 2048,
+      "max_tokens": 8192
+    },
+    "adjudication": {
+      "effort": "low",
+      "thinking_budget": 1024,
+      "max_tokens": 8192
+    }
   }
 }

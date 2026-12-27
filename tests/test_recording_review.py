@@ -232,7 +232,7 @@ def test_visual_role_inherits_or_is_explicit(tmp_path):
     assert reg.visual_inherits_review
     assert reg.resolve("visual_inspection") == review
     path = tmp_path / "models.json"
-    doc = {"version": 1, "resources": {"vision": {"adapter": "ninfer_qwen4",
+    doc = {"version": 1, "resources": {"vision": {"adapter": review.adapter,
            "endpoint": review.endpoint, "model": review.model,
            "engine_path": review.engine_path, "checkpoint_path": review.checkpoint_path,
            "runtime_config_path": review.runtime_config_path, "runtime_cwd": review.runtime_cwd}},

@@ -48,7 +48,7 @@ Explicit `--model-resources PATH` wins over registry environment selection. Thes
 
 ### NInfer selected profile
 
-The canonical translation_review and visual_inspection roles share exact ninfer_qwen4 identity at owned loopback `http://127.0.0.1:18082/v1`, alias chat. Operator-managed NInfer D7-VL: Neroued Qwen4-35B-A3B pack, DFlash2 full/adaptive draft 7, INT8 KV, FP32 linear state, disk PLE, context 262144, vision enabled, one active request, 3 GiB memory headroom, prefix reuse with checkpoint interval 16384 and no host cache. Use the actual installed TOML as a template; see `configs/qwen4-d7-vl.example.toml`. Each owned session derives a private configuration with its own authentication key and dedicated port, never the resident host LLM route on 8001. Explicit bounded greedy Messages controls override server generation defaults. The application preserves its conservative answer reserve and never silently falls back.
+By default Qwen4 on Basalt (`qwen4_basalt`) serves translation_review, visual_inspection and most other reasoning calls, and Qwen4 on NInfer (`qwen4_local`) serves picture cards and the visual addressee check. They run one at a time at owned loopback `http://127.0.0.1:18082/v1`, alias chat; the `reasoning` configuration section can change the resource of any use. Operator-managed NInfer D7-VL: Neroued Qwen4-35B-A3B pack, DFlash2 full/adaptive draft 7, INT8 KV, FP32 linear state, disk PLE, context 262144, vision enabled, one active request, 3 GiB memory headroom, prefix reuse with checkpoint interval 16384 and no host cache. Use the actual installed TOML as a template; see `configs/qwen4-d7-vl.example.toml`. Each owned session derives a private configuration with its own authentication key and dedicated port, never the resident host LLM route on 8001. Explicit bounded greedy Messages controls override server generation defaults. The application preserves its conservative answer reserve and never silently falls back.
 
 ## CLI workflows
 
@@ -120,14 +120,14 @@ Open http://127.0.0.1:8765. Use the existing deployed user service instead of st
 | Style | natural | literal, expressive |
 | English review | balanced | conservative, expressive, off |
 | Context | bilingual, 160000 UTF-8 bytes | english, context budget, advanced before/after and batch controls |
-| Evidence | auto, 3 requests per batch | off or 0–12; visual frames 3–8 (6), visual thinking 1024–4096 (1024) |
+| Evidence | auto, 3 requests per batch | off or 0–12; visual frames 3–8 (6); visual thinking is set per use in the resource configuration (8192) |
 | Glossary | auto: matching operator glossary plus accumulated series terms | explicit YAML/JSON or comma-separated terms; `--series-glossary off` diagnostic override |
 | Recognition hints | auto (Mandarin, Japanese): source-language track, then series names, then a reasoning proposal | `--recognition-hints off` diagnostic override |
 | ASS | auto, 3 lanes | standard/raised_main, 2 or 3 lanes, opaque box |
 | Display | 42 chars, 2 lines, 1.2–6.5 s | CLI limits and Python-level rendering settings |
 | Output | srt,ass | requested formats, stem, sidecar directory and explicit overwrite |
 
-Ordinary managed proposal, evidence proposal and comparison use high effort, 16384 thinking and 24576 total output; proposal stages allow a bounded length retry at 32768. Request-level budgets must leave the application answer reserve plus closure allowance. Native attempts, full usage and terminal state reconcile before acceptance. Exact complete thinking count may be unreported.
+Every reasoning call has a named entry with its effort, thinking limit, answer limit and optional model in the `reasoning` section of the resource configuration; see [reasoning uses](docs/model-resources/CONFIGURATION.md#reasoning-uses). By default, ordinary managed proposal, evidence proposal and comparison use high effort, 16384 thinking and 24576 total output; proposal stages allow a bounded length retry at 32768. Request-level budgets must leave the application answer reserve plus closure allowance. Native attempts, full usage and terminal state reconcile before acceptance. Exact complete thinking count may be unreported.
 
 [Semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md): `--semantic-config PATH` or Studio advanced semantic JSON. Version 1 supports optional source interpretation, one/two hypotheses, source-supported adjudication, separate proposal/comparison conditioning, primary preservation on unresolved adjudication, provisional English masking, meaning contrast, global/progressive narrative catalog and reconciliation, staged preferred selection, source/local/practical comparison exposure, bounded continuity smoothing, context/batch overrides, per-stage envelopes, and the #114 candidate `corrective_realization_limit` override. Default/empty config introduces no optional advanced stage. See [semantic controls](docs/model-resources/SEMANTIC_CONTROLS.md) for exact fields and [full control inventory](docs/ARCHITECTURE.md#9-complete-public-control-inventory) for dependencies, public versus internal options, engine settings and research-only mechanisms.
 

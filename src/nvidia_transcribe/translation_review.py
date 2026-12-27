@@ -27,6 +27,7 @@ from nvidia_transcribe import series_glossary, connected_units, narrative_contex
 from nvidia_transcribe.recording_context import (RecordingContext, digest, relevant_terms,
     supported_terms, structured_term_shape, admit_discourse_terms, TERM_LIMIT_GUIDANCE, INTERPRETATION_SCHEMA, source_first_projection)
 from nvidia_transcribe.review_authority import SOURCE_FIRST, COMPARISON
+from nvidia_transcribe.reasoning_uses import BUILT_IN, ReasoningUses, for_use, identity_for, uses_of
 from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
 from nvidia_transcribe.source_interpretation import (
     source_view, source_projection, interpret_batch, condition_messages,
@@ -134,22 +135,34 @@ class TranslationReviewConfig:
     context_max_bytes: int = 160000
     max_evidence_requests_per_batch: int = 3
     semantic_processing: SemanticProcessingConfig = SemanticProcessingConfig()
+    # Settings and resource of each reasoning use, from the resource configuration.
+    reasoning: ReasoningUses = BUILT_IN
 
 
 def _proposal_max_tokens(cfg):
-    return cfg.semantic_processing.proposal.max_tokens if cfg.semantic_processing.proposal else cfg.max_tokens
+    return _proposal_controls(cfg).max_tokens
 
 
 def _proposal_controls(cfg):
-    return cfg.semantic_processing.proposal or StageInference(
-        cfg.reasoning_effort or "none", cfg.thinking_budget, cfg.max_tokens,
-        QUALITY_RETRY_TOKENS if cfg.max_tokens < QUALITY_RETRY_TOKENS else None)
+    return _review_controls(cfg, "proposal", cfg.semantic_processing.proposal, retry=True)
+
+
+def _evidence_controls(cfg):
+    return _review_controls(cfg, "evidence_proposal", cfg.semantic_processing.proposal, retry=True)
+
+
+def _review_controls(cfg, use, per_run, *, retry):
+    """A per-run override, then the configured use, then the review's own envelope."""
+    if per_run is not None:
+        return per_run
+    if cfg.reasoning.configured(use):
+        return cfg.reasoning.controls(use, retry=retry)
+    return StageInference(cfg.reasoning_effort or "none", cfg.thinking_budget, cfg.max_tokens,
+        QUALITY_RETRY_TOKENS if retry and cfg.max_tokens < QUALITY_RETRY_TOKENS else None)
 
 
 def _comparison_controls(cfg, *, retry=False):
-    return cfg.semantic_processing.comparison or StageInference(
-        cfg.reasoning_effort or "none", cfg.thinking_budget, cfg.max_tokens,
-        QUALITY_RETRY_TOKENS if retry and cfg.max_tokens < QUALITY_RETRY_TOKENS else None)
+    return _review_controls(cfg, "comparison", cfg.semantic_processing.comparison, retry=retry)
 
 
 def _effective_comparison(cfg, *, retry=False):
@@ -787,9 +800,9 @@ def _supplemented_proposals(client, provider, messages, wire, cfg, targets, entr
     def request(selected, stage, failure=None):
         alternate,schema,aliases=_evidence_request_messages(messages,wire,selected,targets,entries,state,
                                                             cfg.target_language,failure=failure)
-        controls=_proposal_controls(cfg)
+        controls=_evidence_controls(cfg)
         try:
-            response=client.complete(messages=alternate,max_tokens=controls.max_tokens,temperature=cfg.temperature,
+            response=for_use(client,"evidence_proposal").complete(messages=alternate,max_tokens=controls.max_tokens,temperature=cfg.temperature,
                 **controls.wire(),response_format={"type":"json_schema","schema":schema})
         except httpx.HTTPError as exc:
             if not retryable_review_transport(exc):
@@ -1043,7 +1056,7 @@ def _native_comparisons(client, messages, verdict_ids, individual_ids, passage_c
                 preferred=cfg.semantic_processing.staged_selection)
         try:
             controls = _comparison_controls(cfg)
-            response=client.complete(messages=alternate,max_tokens=controls.max_tokens,temperature=0.,
+            response=for_use(client,"comparison").complete(messages=alternate,max_tokens=controls.max_tokens,temperature=0.,
                 response_format={"type":"json_schema","schema":schema},
                 **controls.wire(),stop_on_whitespace_loop=True)
         except httpx.HTTPError as exc:
@@ -1304,7 +1317,7 @@ def _keyed_proposal(client,messages,ids,wire,cfg,*,record_request=None,invalid_f
             "scene/text evidence ask a distinct observational question. "
             "Choose the modality justified by the actual uncertainty; do not simply switch modality "
             "to fit a previously emitted focus.")
-    reply=client.complete(messages=alternate,max_tokens=_proposal_max_tokens(cfg),temperature=cfg.temperature,
+    reply=for_use(client,"proposal").complete(messages=alternate,max_tokens=_proposal_max_tokens(cfg),temperature=cfg.temperature,
         **{**wire,"response_format":{"type":"json_schema","schema":schema}})
     if record_request is not None:
         record_request(alternate,schema,reply)
@@ -1385,7 +1398,7 @@ def _compact_comparison(client, messages, ids, max_tokens, controls=None):
     # This is already the bounded alternate response-geometry recovery.
     # Preserve the configured effort/budget/cap, but never grant a second
     # completion expansion after the initial comparison exhausted its path.
-    reply = client.complete(messages=alternate, max_tokens=controls.max_tokens, temperature=0.0,
+    reply = for_use(client, "comparison").complete(messages=alternate, max_tokens=controls.max_tokens, temperature=0.0,
                             response_format={"type": "json_schema", "schema": schema},
                             **controls.wire(include_retry=False), stop_on_whitespace_loop=True)
     return reply, tokens
@@ -1476,6 +1489,9 @@ def review_translated_utterances(
     observed_runtime = getattr(text_client, "execution_receipt", None)
     if observed_runtime is not None and cfg.profile != "off":
         cfg = replace(cfg, resource_fingerprint=text_client.execution_fingerprint)
+    if text_client is not None and cfg.profile != "off":
+        # The client decides where each use runs, so its settings are the ones in force.
+        cfg = replace(cfg, reasoning=uses_of(text_client))
     if cfg.profile not in VALID_REVIEW_PROFILES:
         raise ValueError(f"Unsupported translation-review profile {cfg.profile!r}")
     if cfg.style not in VALID_REVIEW_STYLES:
@@ -1632,10 +1648,19 @@ def review_translated_utterances(
                      semantic_processing={k:v for k,v in semantic.as_dict().items() if k!="advisory_gap_nomination"},
                      effective_proposal=_proposal_controls(cfg).wire() | {"max_tokens": _proposal_controls(cfg).max_tokens},
                      effective_comparison=_effective_comparison(cfg, retry=not native_review),
-                     effective_interpretation=semantic.interpretation_controls().wire() | {"max_tokens": semantic.interpretation_controls().max_tokens}
+                     effective_interpretation=semantic.interpretation_controls(cfg.reasoning).wire() | {"max_tokens": semantic.interpretation_controls(cfg.reasoning).max_tokens}
                          if semantic.interpretation == "source" else None,
-                     effective_adjudication=semantic.adjudication_controls().wire() | {"max_tokens": semantic.adjudication_controls().max_tokens}
+                     effective_adjudication=semantic.adjudication_controls(cfg.reasoning).wire() | {"max_tokens": semantic.adjudication_controls(cfg.reasoning).max_tokens}
                          if semantic.adjudication == "source_supported" else None)
+    # Where each review call ran, when it is not the review's own resource.
+    routed = {use: identity_for(text_client, use)["runtime"] for use in
+              ("proposal", "evidence_proposal", "comparison", "interpretation", "adjudication")
+              if cfg.reasoning.resource(use) is not None}
+    if routed:
+        signature["reasoning_runtimes"] = routed
+    if cfg.reasoning.configured("evidence_proposal"):
+        signature["effective_evidence_proposal"] = _evidence_controls(cfg).wire() | {
+            "max_tokens": _evidence_controls(cfg).max_tokens}
     if native_review:
         signature.update(recording_context_sha256=recording_context.identity,
                          selected_occurrences_sha256=digest(sorted(selected)),
@@ -1652,6 +1677,8 @@ def review_translated_utterances(
     if semantic.corrective_realization_limit:
         signature["corrective_realization_policy"]=corrective.POLICY
         signature["corrective_realization_routing"]=corrective_routing
+        for use in ("corrective_generation","corrective_assessment"):
+            signature[use]=identity_for(text_client,use)
     if literal_provider is not None:
         signature["literal_context_policy"]=literal_context.POLICY
         signature["retained_literal_receipts_sha256"]=digest(retained_literals)
@@ -2211,7 +2238,7 @@ def review_translated_utterances(
                         for item in entries.values())
                 else:
                     calls += 1
-                    response = client.complete(
+                    response = for_use(client, "proposal").complete(
                         messages=messages, max_tokens=_proposal_max_tokens(cfg), temperature=cfg.temperature, **wire,
                     )
                     if native_review:
@@ -2470,7 +2497,7 @@ def review_translated_utterances(
                     else:
                         calls+=1
                         comparative_calls+=1
-                        verdict = client.complete(messages=comparison_messages,
+                        verdict = for_use(client, "comparison").complete(messages=comparison_messages,
                             max_tokens=comparison_controls.max_tokens, temperature=0.0,
                             response_format={"type": "json_schema", "schema": schema},
                             **comparison_controls.wire(), stop_on_whitespace_loop=True)
@@ -3086,6 +3113,7 @@ def review_translated_utterances(
         "interpretation_receipts": interpretation_receipts,
         "interpretation_policy_rejections": interpretation_rejections,
         **({"effective_proposal": _proposal_controls(cfg).wire() | {"max_tokens": _proposal_controls(cfg).max_tokens},
+            "effective_evidence_proposal": _evidence_controls(cfg).wire() | {"max_tokens": _evidence_controls(cfg).max_tokens},
             "effective_comparison": _effective_comparison(cfg, retry=not native_review),
             "effective_interpretation": signature.get("effective_interpretation"),
             "effective_adjudication": signature.get("effective_adjudication")}

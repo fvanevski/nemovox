@@ -6,6 +6,7 @@ import json
 import pytest
 
 from nvidia_transcribe import narrative_context as nc, preferred_selection as ps, continuity_smoothing as sm
+from nvidia_transcribe.reasoning_uses import BUILT_IN
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.review_execution import ReviewProgress, evaluate_findings
 from nvidia_transcribe.review_projection import replay_comparisons
@@ -262,6 +263,6 @@ def test_smoothing_invalid_and_neighbor_dependency():
              "neighbor_id":"foreign","basis":"test"}}}),payload)=={"s01":None,"s02":None}
     r=reply({"decisions":{"s01":{"choice":"original","mismatch":"continuity","neighbor_id":"b","basis":"test"},
                           "s02":{"choice":"original","mismatch":"continuity","neighbor_id":"a","basis":"test"}}})
-    stage={"request":sm.request(payload),"status":"received","response":r,"response_sha256":digest(r)}
+    stage={"request":sm.request(payload,BUILT_IN.controls(sm.USE)),"status":"received","response":r,"response_sha256":digest(r)}
     assert all(x["status"]=="unresolved_dependency" for x in
                sm._result({"plan":{"batches":[payload]},"stages":[stage]}))

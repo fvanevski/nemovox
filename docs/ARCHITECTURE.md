@@ -151,7 +151,7 @@ Historical native prompts: #70 `mt_postedit_native_chronological_review_v2`, #73
 | Captions | Dedicated exact caption question, literal frame-linked source-language text with occurrence ownership; no timing, source or speaker rewrite |
 | Discourse / scene ledger | Scoped source-cited terms, referents and actual nearby frame evidence; not global substitutions or proof of continuity/identity |
 
-Default evidence auto, 3 new requests per batch, 6 visual frames, 1024 visual thinking tokens. Budget 0 or off disables supplementary acquisition, not text review. Ranges: evidence count 0–12, frames 3–8, visual thinking 1024–4096. Visual cap = thinking budget + 2048, xhigh, greedy. Confirmed no-video excludes visual nominations; probe or extraction failure is not evidence of absence. Permanent evidence limitations remain explicit; transient non-inference acquisition failures can be reconsidered. Caption-only sampling and bounded CPU picture inspection can be shared with rendering. Candidate bright strokes/isolated absent frames are not interval or recording-level caption absence.
+Default evidence auto, 3 new requests per batch, 6 visual frames, 8192 visual thinking tokens. Budget 0 or off disables supplementary acquisition, not text review. Ranges: evidence count 0–12, frames 3–8. Effort, thinking and cap come from the `visual_evidence` entry of the [reasoning section](model-resources/CONFIGURATION.md#reasoning-uses); requests are greedy. Confirmed no-video excludes visual nominations; probe or extraction failure is not evidence of absence. Permanent evidence limitations remain explicit; transient non-inference acquisition failures can be reconsidered. Caption-only sampling and bounded CPU picture inspection can be shared with rendering. Candidate bright strokes/isolated absent frames are not interval or recording-level caption absence.
 
 Budget-limited policy: a changed complete allocation whose nominations were all skipped solely for exhausted batch budget can proceed to initial comparison with explicit limitation, no new evidence/term propagation. Mixed/failed acquisition and other ineligible cases remain deferred according to existing policy. `budget_limited_groups`, `translation_review_budget_limited` and exhausted-target receipts remain visible. A completed limited disposition is terminal for that identity, not repeatedly refreshed on continuation. Native request uncertainty is never replayed.
 
@@ -196,7 +196,8 @@ Null uses existing default. Non-null context/batch settings override base review
 | Ordinary comparison | high | 16384 | 24576 | bounded keyed/decision batch recovery, no blanket length retry |
 | Enabled interpretation | low | 2048 | 8192 | defined owned-source quotation recovery |
 | Enabled adjudication | low | 1024 | 8192 | defined owned-source quotation recovery |
-| Visual evidence | xhigh | 1024 | 3072 | actual stage budget and focus |
+| Visual evidence | xhigh | 8192 | 12288 | actual stage budget and focus |
+| Visual addressee | high | 8192 | 12288 | abstains on failure |
 | Corrective generation (#114 candidate) | high | 1024 | 3072 | no new-stage retries; owner-local settled invalidity |
 | Corrective assessment (#114 candidate) | xhigh | 1024 | 4096 | no new-stage retries; single actual-incumbent comparison |
 
@@ -429,7 +430,7 @@ All three subcommands have required --output-dir and optional --model-resources.
 | Adaptive | --adaptive-semantics | auto/off (#93 deployed application-managed opportunities vs ordinary baseline) |
 | Context | --review-context, --review-context-bytes | bilingual / 160000, english alternative |
 | Evidence | --review-evidence, --review-evidence-per-batch | auto/3; off or 0 disables acquisition; 0–12 |
-| Vision | --visual-max-frames, --visual-thinking-budget | 6/1024; 3–8 and 1024–4096 |
+| Vision | --visual-max-frames | 6; 3–8 |
 | Resume | --fresh, --fresh-translation | false |
 | Offline | --re-render | false; no inference |
 
@@ -465,7 +466,7 @@ These raw dataclass defaults are for implementation planning, not additional pub
 
 | Class | Fields / raw defaults |
 |---|---|
-| SubtitlePipelineConfig | Source/target/audio, translation/review/subtitles, formats/stem/sidecar/overwrite, resume and per-stage resume, re_render_only, validation_overlay_path, source_quality, review_evidence, visual_max_frames, visual_thinking_budget, signs |
+| SubtitlePipelineConfig | Source/target/audio, translation/review/subtitles, formats/stem/sidecar/overwrite, resume and per-stage resume, re_render_only, validation_overlay_path, source_quality, review_evidence, visual_max_frames, signs |
 | TranslationReviewConfig | profile=off, natural, en, context 5/4, batch 12, native binding identity, timeout 180, cap 24576, schema true, temperature 0, high, ninfer_messages, thinking_budget=16384 (comparison uses the same controls unless set explicitly), bilingual/160000, evidence budget 3, semantic_processing. Managed selected route admits minimum cap 24576 and timeout 600. |
 | TranslationConfig | specialist/natural/en; deterministic none bypass; connected_hypotheses=false, resource fingerprint. Ordinary selected pipeline admits conditional joint hypotheses. |
 | GlossaryConfig | characters, terms, notes, translation_examples |

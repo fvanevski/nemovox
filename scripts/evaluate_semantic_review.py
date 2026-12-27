@@ -24,6 +24,7 @@ from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.moss_recording import validate_moss_contract
 from nvidia_transcribe.presentation import admit_observations
 from nvidia_transcribe.refinement import load_glossary
+from nvidia_transcribe.reasoning_uses import ReasoningUse
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA
@@ -294,7 +295,7 @@ def run(args):
         provider=ReviewEvidenceProvider(media_path=args.media,contract=baseline,lifecycle=manager,
             review_resource=review,visual_resource=visual,acoustic_resource=acoustic,
             review_client=client,max_frames=control["visual_max_frames"],
-            visual_thinking_budget=control["visual_thinking_budget"],
+            visual_controls=ReasoningUse("xhigh",control["visual_thinking_budget"],None).controls(answer_tokens=4096),
             **({"presentation_observations":observations} if args.policy!="reference" else {}))
         result,summary=review_translated_utterances(rows,source_language=baseline["source_language"],
             config=cfg,glossary=gl,text_client=client,checkpoint_path=out/"translation-review.checkpoint.json",
