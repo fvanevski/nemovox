@@ -231,6 +231,21 @@ def test_source_bound_without_copied_quotes_and_exact_writing_aliases():
         cr._repair_projection(payload,["foreign"])
 
 
+def test_writing_read_for_the_same_batch_is_context_only_and_never_another_owners():
+    seen={"context_only":True,"authority":"observed_writing_not_speech",
+          "receipt_sha256":"a"*64,"observation_sha256":"b"*64,
+          "literal_observation":{"caption_id":"observed","literal_text":"令牌"}}
+    def project(target):
+        return cr._repair_projection({"ordered_passage":[{"key":"d01","constituents":[
+            {"utterance_id":"a","source_text":"若失信则不得赏。"}]}],
+            "batch_literal_contexts":{"observations":[seen],
+                                      "groups":[{"target_ids":[target],"observation_indices":[0]}]}},["a"])
+    writing=json.loads(project("a")[0][-1]["content"])["writing_references"]
+    assert [(w["literal_text"],w["bindings"][0]["scope"]) for w in writing.values()]==[("令牌","context_only")]
+    with pytest.raises(ValueError,match="Foreign supplementary repair context"):
+        project("b")
+
+
 
 def test_adequate_incumbent_and_disabled_route_do_not_dispatch_correction(tmp_path):
     rows=fixture_rows(1)

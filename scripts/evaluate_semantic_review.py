@@ -37,6 +37,11 @@ from nvidia_transcribe.translation_review import TranslationReviewConfig, review
 
 def recorded_uses(report):
     """The baseline's own effort and limits for each review step, length retry included."""
+    missing=[use for use in ("proposal","evidence_proposal","comparison")
+             if not isinstance(report.get("effective_"+use),dict)]
+    if missing:
+        raise ValueError("Baseline is too old: it does not record the settings of "+", ".join(missing)
+                         +"; make a new baseline with the current version")
     return ReasoningUses.from_mapping({
         use:{"effort":recorded["reasoning_effort"],"thinking_budget":recorded["thinking_budget"],
              "max_tokens":recorded["max_tokens"]}
@@ -261,6 +266,7 @@ def run(args):
     if len(ids)!=len(plan["selection"]) or not ids<={connected_units.uid(r) for r in rows}:
         raise ValueError("Invalid selected occurrences")
     report=baseline["translation_review"]
+    uses=recorded_uses(report)
     settings=report["review_policy"]
     resources=load_model_resources(args.model_resources)
     review=resources.resolve("translation_review",resource_name=args.review_resource)
@@ -302,7 +308,7 @@ def run(args):
     write(marker,manifest)
     manager=ModelLifecycle()
     with managed_text_client(manager,review,timeout_s=cfg.timeout_s, wire_protocol=cfg.wire_protocol,
-                             uses=recorded_uses(report)) as client:
+                             uses=uses) as client:
         provider=ReviewEvidenceProvider(media_path=args.media,contract=baseline,lifecycle=manager,
             review_resource=review,visual_resource=visual,acoustic_resource=acoustic,
             review_client=client,max_frames=control["visual_max_frames"],

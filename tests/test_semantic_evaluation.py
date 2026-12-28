@@ -1,6 +1,8 @@
 """Private evaluation selection is deterministic and connected-unit complete."""
 from copy import deepcopy
 
+import pytest
+
 from scripts.evaluate_semantic_review import select_targets
 from nvidia_transcribe import connected_units
 
@@ -352,3 +354,11 @@ def test_a_rerun_uses_each_step_as_the_baseline_recorded_it():
     assert (_evidence_controls(cfg).effort, _evidence_controls(cfg).retry_max_tokens) == ("low", 32768)
     assert uses.controls("comparison").wire()["reasoning_effort"] == "none"
     assert uses.controls("term_consistency") == BUILT_IN.controls("term_consistency")
+
+
+@pytest.mark.parametrize("fields", [{}, {"effective_evidence_proposal": None}])
+def test_a_baseline_without_every_steps_settings_is_called_too_old(fields):
+    from scripts.evaluate_semantic_review import recorded_uses
+    settings = {"reasoning_effort": "high", "thinking_budget": 2048, "max_tokens": 8192}
+    with pytest.raises(ValueError, match="Baseline is too old: .* settings of evidence_proposal;"):
+        recorded_uses({"effective_proposal": settings, "effective_comparison": settings, **fields})
