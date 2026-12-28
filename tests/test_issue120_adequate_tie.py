@@ -59,6 +59,10 @@ def test_ordinary_reducer_shares_the_rule():
     assert (tied["choice"], tied["selection_authority"]) == ("proposal", "adequate_proposal")
     worse = {**item, "findings": [finding("supported", "deficient", "minor", "readability", "flow")]}
     assert reduce_assessment(worse, None, prefer_adequate_proposal=True)["choice"] == "original"
+    # Typed adequacy alone, without a finding that shows the difference, does not promote.
+    unshown = {**item, "allocation_adequacy": owned("deficient", "supported"),
+               "findings": [finding("supported", "supported", "minor", "readability", "flow")]}
+    assert reduce_assessment(unshown, None)["choice"] == "original"
 
 
 def test_preference_is_bound_to_the_request_receipt():
