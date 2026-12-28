@@ -784,7 +784,8 @@ def recording_call(fn, *args, **kwargs):
         {"source_language": kwargs.get("source_language"), "audio_stream": kwargs.get("audio_stream_index", 0),
          "supplementary": kwargs.get("supplementary", False),
          **({"hotwords": list(kwargs["hotwords"])} if kwargs.get("hotwords") else {})},
-        {"asr": kwargs.get("resource")}))
+        {"asr": kwargs.get("resource"),
+         **({"speech_activity": kwargs["activity_resource"]} if kwargs.get("activity_resource") else {})}))
     raw_path = root / "native-dialogue.raw.json"
     prior_raw = scope.retain(raw_path, "native_observation")
     try:

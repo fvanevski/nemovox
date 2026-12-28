@@ -174,7 +174,7 @@ def test_fresh_subtitle_pipeline_selects_native_worker_and_preserves_events(tmp_
     def native(path, **kw):
         calls.append((path, kw["resource"].adapter))
         return {"contract": contract, "contract_path": str(tmp_path / "recording.contract.json")}
-    monkeypatch.setattr(pipeline, "process_moss_media", native)
+    monkeypatch.setattr(pipeline, "recognize_recording", native)
     monkeypatch.setattr(pipeline, "assess_recording_activity", lambda *a, **k: pytest.fail("implicit acoustic worker"))
     cfg = pipeline.SubtitlePipelineConfig(source_language="zh", translation=TranslationConfig(backend="none"),
         translation_review=TranslationReviewConfig(profile="off"), episode_stem="clip")
@@ -198,7 +198,7 @@ def test_native_cli_uses_worker_and_reports_ordinary_recording_summary(tmp_path,
     def run(*args, **kwargs):
         assert kwargs["resource"].adapter == "moss_events"
         return {"contract":c, "contract_path":"recording.contract.json"}
-    monkeypatch.setattr(cli, "process_moss_media", run)
+    monkeypatch.setattr(cli, "recognize_recording", run)
     assert cli.main(["process-media","episode.wav","--output-dir",str(tmp_path/"out"),
         "--source-language","zh","--model-resources",str(cfg)]) == 0
     assert json.loads(capsys.readouterr().out)["utterance_count"] == 1

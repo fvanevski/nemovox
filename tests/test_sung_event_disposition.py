@@ -237,7 +237,7 @@ def test_pipeline_withholds_sung_lyrics_and_preserves_offline_rerender(tmp_path,
     native = recording(EPISODE_TEXT)
     monkeypatch.setattr(
         pipeline,
-        "process_moss_media",
+        "recognize_recording",
         lambda path, **kw: {"contract": native, "contract_path": str(tmp_path / "r.json")},
     )
     act = _episode_activity()

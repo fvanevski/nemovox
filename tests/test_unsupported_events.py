@@ -124,7 +124,7 @@ def test_pipeline_delivers_without_the_withheld_event(tmp_path, monkeypatch):
     media = tmp_path / "episode.wav"
     media.write_bytes(b"media")
     contract = recording(TEXT)
-    monkeypatch.setattr(pipeline, "process_moss_media",
+    monkeypatch.setattr(pipeline, "recognize_recording",
                         lambda path, **kw: {"contract": contract, "contract_path": str(tmp_path / "r.json")})
     observed = activity([[1, 3], [5, 7], [10, 12]], music=[[25, 30]])
     monkeypatch.setattr(pipeline, "assess_recording_activity",

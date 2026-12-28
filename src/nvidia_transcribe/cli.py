@@ -9,7 +9,7 @@ from pathlib import Path
 
 from nvidia_transcribe.media import MediaInspectionError
 from nvidia_transcribe.model_resources import ResourceConfigError, load_model_resources
-from nvidia_transcribe.moss_recording import process_moss_media
+from nvidia_transcribe.opening_drift import recognize_recording
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError
 from nvidia_transcribe.subtitle_pipeline import SubtitlePipelineConfig, generate_subtitles
 from nvidia_transcribe.subtitles import SubtitleConfig
@@ -204,9 +204,11 @@ def _run(args) -> int:
         registry = load_model_resources(args.model_resources)
         asr_resource = registry.resolve("asr", resource_name=args.asr_resource)
         if args.command == "process-media":
-            out = provenance.recording_call(process_moss_media, args.media, output_dir=args.output_dir, resource=asr_resource,
+            out = provenance.recording_call(recognize_recording, args.media, output_dir=args.output_dir, resource=asr_resource,
                 lifecycle=ModelLifecycle(), source_language=args.source_language,
-                audio_stream_index=args.audio_stream, resume=not args.fresh)
+                audio_stream_index=args.audio_stream, resume=not args.fresh,
+                activity_resource=(registry.resolve("speech_activity")
+                                   if "speech_activity" in registry.roles else None))
             c = out["contract"]
             print(json.dumps({"status": "OK", **{k:v for k,v in out.items() if k != "contract"},
                               "source_language": c["source_language"],

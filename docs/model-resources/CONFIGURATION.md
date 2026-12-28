@@ -5,7 +5,7 @@ Use `configs/model-resources.example.json` as the template for an ignored local 
 - `asr`: `moss_events`, model identifier, checkpoint_path, worker_python, device cuda:0. No endpoint or CTC overrides. Select a configured worker using --asr-resource.
 - `primary_translation`: `hy_mt3_worker`; `fallback_translation`: `plamo_worker`; both require their exact model/revision directory, worker interpreter, `cuda:0`, and the authenticated private `manifest_path`.
 - `translation_review`: the default reasoning resource, `ninfer_qwen4` or `basalt` (see [reasoning uses](#reasoning-uses)). `ninfer_qwen4` requires the exact owned loopback endpoint `http://127.0.0.1:18082/v1` and served identity `chat`. Optional absolute local `engine_path`, `runtime_config_path`, `runtime_cwd` and `checkpoint_path` select the operator-managed Qwen4 installation; defaults are in the example configuration.
-- Optional `speech_activity`: `firered_aed`, model identifier, local checkpoint_path, worker_python, explicit cpu. No default binding.
+- Optional `speech_activity`: `firered_aed`, model identifier, local checkpoint_path, worker_python, explicit cpu. No default binding. When bound, ordinary recognition also uses it for the [opening check](../source-reconstruction/NATIVE_DIALOGUE.md#opening-check); without it that check does not run.
 - Optional `source_overlap`: `pyannote_powerset`, local segmentation checkpoint file and explicit CPU worker.
 - Optional `source_challenger`: `whisper_challenger`, local CTranslate2 snapshot and explicit CPU worker.
 - Optional `source_voice`: `wespeaker_embedding`, local embedding checkpoint file and explicit CPU worker. See [source recovery](../source-reconstruction/SOURCE_RECOVERY.md) for complete bindings and admission rules.

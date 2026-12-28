@@ -385,7 +385,7 @@ def test_pipeline_records_nominations_in_source_quality(tmp_path, monkeypatch):
         *(cue(x, i*2+1, i*2+2) for i, x in enumerate(track)),
         cue("(张三)", 100, 102, card=True, card_lines=["张三"])])
     monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
-    monkeypatch.setattr(pipeline, "process_moss_media",
+    monkeypatch.setattr(pipeline, "recognize_recording",
                         lambda path, **kw: {"contract": first, "resume": "reused"})
     monkeypatch.setattr(rh, "recognize_clips", fake_clips(hinted, []))
     cfg = pipeline.SubtitlePipelineConfig(source_language="zh", translation=TranslationConfig(backend="none"),
@@ -551,7 +551,7 @@ def test_interpretation_ledger_accepts_track_readings(tmp_path, monkeypatch):
     monkeypatch.setattr(rh, "source_tracks", lambda media, lang: [{"stream_index": 3, "title": "s"}])
     monkeypatch.setattr(rh, "read_track", lambda media, t: [cue(x, i*2+1, i*2+2) for i, x in enumerate(track)])
     monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
-    monkeypatch.setattr(pipeline, "process_moss_media",
+    monkeypatch.setattr(pipeline, "recognize_recording",
                         lambda path, **kw: {"contract": first, "resume": "reused"})
     monkeypatch.setattr(rh, "recognize_clips", fake_clips(hinted, []))
     cfg = pipeline.SubtitlePipelineConfig(source_language="zh", translation=TranslationConfig(backend="none"),
@@ -597,7 +597,7 @@ def test_recovery_branch_receives_the_alignment(tmp_path, monkeypatch):
     monkeypatch.setattr(rh, "source_tracks", lambda media, lang: [{"stream_index": 3, "title": "s"}])
     monkeypatch.setattr(rh, "read_track", lambda media, t: [cue(x, i*2+1, i*2+2) for i, x in enumerate(TRACK)])
     monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
-    monkeypatch.setattr(pipeline, "process_moss_media", lambda path, **kw: {"contract": first, "resume": "reused"})
+    monkeypatch.setattr(pipeline, "recognize_recording", lambda path, **kw: {"contract": first, "resume": "reused"})
     monkeypatch.setattr(rh, "recognize_clips", fake_clips(first, []))
     seen = {}
     def recover(contract, **kw):
