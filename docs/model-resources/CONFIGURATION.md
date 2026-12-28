@@ -39,7 +39,7 @@ Every call to a reasoning model is a named use. The optional top-level `reasonin
 | `visual_addressee` | who a line is spoken to, from frames | high | 8192 | 12288 |
 | `visual_evidence` | answers a review question from frames | xhigh | 8192 | 12288 |
 | `proposal` | reviews a batch of translated lines | high | 16384 | 24576 |
-| `evidence_proposal` | revises lines after new evidence | high | 16384 | 24576 |
+| `evidence_proposal` | revises lines after new evidence | low | 16384 | 24576 |
 | `comparison` | judges each revision against the original | low | 16384 | 24576 |
 | `corrective_generation` | rewrites a line both versions got wrong | high | 8192 | 12288 |
 | `corrective_assessment` | judges that rewrite | xhigh | 8192 | 12288 |
