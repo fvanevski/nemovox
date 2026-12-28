@@ -1,7 +1,7 @@
 """Optional CPU speech-activity assessment bound to an admitted native recording.
 
 No model is downloaded, no acoustic challenge is automatically scheduled and
-no source event is changed. The default pipeline never invokes this worker.
+no source event is changed here.
 """
 from __future__ import annotations
 
@@ -17,6 +17,11 @@ from nvidia_transcribe.moss_recording import validate_moss_contract
 from nvidia_transcribe.source_assessment import ACTIVITY_SCHEMA, assess_native_dialogue
 
 _WORKER = Path(__file__).with_name("_speech_activity_worker.py")
+OBSERVATION_NAME = "speech-activity.raw.json"
+
+
+class RecordingChanged(ValueError):
+    """The media no longer yields the audio that was recognized."""
 
 
 def _run_worker(resource, *args, identity=False):
@@ -77,7 +82,14 @@ def _normalize(raw, *, duration, audio_sha, identity):
             "event_intervals": events}
 
 
-def assess_recording_activity(contract, *, media_path, resource, output_dir, resume=True):
+def _publish(path, text):
+    tmp = path.with_name("." + path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def assess_recording_activity(contract, *, media_path, resource, output_dir, resume=True, prior=None):
+    """``prior`` is an observation another step of this run made of the same recording."""
     validate_moss_contract(contract, media_path=media_path)
     source = contract["source"]
     native = contract["native_dialogue"]
@@ -85,16 +97,24 @@ def assess_recording_activity(contract, *, media_path, resource, output_dir, res
     identity = _identity(resource)
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
-    path = out / "speech-activity.raw.json"
+    path = out / OBSERVATION_NAME
     key = {"media_sha256": source["content_sha256"], "audio_sha256": native["audio_sha256"],
            "stream": source["selected_audio_stream"], "decoded_duration_s": duration, "resource": identity}
-    if resume and path.is_file():
-        prior = json.loads(path.read_text(encoding="utf-8"))
-        if prior.get("key") == key:
-            activity = _normalize(prior["raw"], duration=duration,
+    for retained in ([path] if resume else []) + ([Path(prior)] if prior else []):
+        if not retained.is_file():
+            continue
+        try:
+            text = retained.read_text(encoding="utf-8")
+            observed = json.loads(text)
+        except (OSError, ValueError):
+            continue  # unreadable, so observe again
+        if observed.get("key") == key:
+            activity = _normalize(observed["raw"], duration=duration,
                                   audio_sha=native["audio_sha256"], identity=identity)
-            if prior.get("activity") != activity:
+            if observed.get("activity") != activity:
                 raise ValueError("Retained acoustic observation identity mismatch")
+            if retained != path:
+                _publish(path, text)
             return assess_native_dialogue(contract, activity), "reused_activity"
     path.unlink(missing_ok=True)
     with TemporaryDirectory(prefix="speech-activity-", dir=out) as td:
@@ -104,19 +124,17 @@ def assess_recording_activity(contract, *, media_path, resource, output_dir, res
         actual = extract_wav_segment(media.path, start_s=0, duration_s=media.duration_s,
                                      audio_stream_index=source["selected_audio_stream"], out_wav=wav)
         if actual != duration or compute_file_sha256(wav) != native["audio_sha256"]:
-            raise ValueError("Decoded audio does not match native recognition input")
+            raise RecordingChanged("Decoded audio does not match native recognition input")
         _run_worker(resource, "--checkpoint", str(Path(resource.checkpoint_path).resolve()),
                     "--audio", str(wav), "--output", str(output))
         raw = json.loads(output.read_text(encoding="utf-8"))
         if (compute_file_sha256(wav) != native["audio_sha256"] or
-                compute_file_sha256(Path(media_path)) != source["content_sha256"] or
-                _identity(resource) != identity):
-            raise ValueError("Audio or detector resource changed during assessment")
+                compute_file_sha256(Path(media_path)) != source["content_sha256"]):
+            raise RecordingChanged("Audio changed during assessment")
+        if _identity(resource) != identity:
+            raise ValueError("Detector resource changed during assessment")
         activity = _normalize(raw, duration=duration, audio_sha=native["audio_sha256"], identity=identity)
         report = assess_native_dialogue(contract, activity)
-        tmp = path.with_name("." + path.name + ".tmp")
-        tmp.write_text(json.dumps({"key": key, "raw": raw, "activity": activity},
-                                  sort_keys=True, ensure_ascii=False, allow_nan=False, indent=2),
-                       encoding="utf-8")
-        os.replace(tmp, path)
+        _publish(path, json.dumps({"key": key, "raw": raw, "activity": activity},
+                                  sort_keys=True, ensure_ascii=False, allow_nan=False, indent=2))
     return report, "computed_activity"

@@ -17,11 +17,12 @@ from nvidia_transcribe import series_glossary, recognition_hints, sign_translati
 from nvidia_transcribe.contract import normalize_language_code
 from nvidia_transcribe import execution_provenance as provenance
 from nvidia_transcribe.model_resources import ModelResource
-from nvidia_transcribe.moss_recording import is_moss_contract, process_moss_media, validate_moss_contract
+from nvidia_transcribe.moss_recording import is_moss_contract, validate_moss_contract
+from nvidia_transcribe.opening_drift import recognize_recording
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError, managed_text_client
 from nvidia_transcribe import source_assessment
 from nvidia_transcribe.source_assessment import assess_native_dialogue
-from nvidia_transcribe.speech_activity import assess_recording_activity
+from nvidia_transcribe.speech_activity import OBSERVATION_NAME, assess_recording_activity
 from nvidia_transcribe.refinement import (
     GlossaryConfig,
     load_glossary,
@@ -295,9 +296,10 @@ def _recognize_with_hints(media, *, out_dir, cfg, asr_resource, lifecycle, lifec
                           text_client, first=None, first_dir=None):
     """Recognition with the tiered hints; returns contract, receipt, input refs and a note."""
     def run_pass(*, output_dir):
-        return provenance.recording_call(process_moss_media, media, output_dir=output_dir,
+        return provenance.recording_call(recognize_recording, media, output_dir=output_dir,
             resource=asr_resource, lifecycle=lifecycle, source_language=cfg.source_language,
-            audio_stream_index=cfg.audio_stream_index, resume=cfg.resume)
+            audio_stream_index=cfg.audio_stream_index, resume=cfg.resume,
+            activity_resource=(lifecycle_resources or {}).get("speech_activity"))
 
     def run_clips(windows, *, first, output_dir, hotwords):
         return provenance.recording_clips_call(recognition_hints.recognize_clips, media, windows, source=first["source"], hotwords=hotwords,
@@ -708,17 +710,21 @@ def generate_subtitles(
             _event("source_quality", "running", "Assessing observed dialogue coverage")
             native_contract = contract
             activity_path = None
+            # The recognition step already observed this recording's speech for its opening check.
+            prior_activity = (rc_path.parent if recording_contract_path is not None
+                              else out_dir / "asr") / OBSERVATION_NAME
             if source_recovery_enabled:
                 # An interrupted recovery cannot leave a stale successful render receipt.
                 (out_dir / "subtitles.metadata.json").unlink(missing_ok=True)
                 contract, report, quality_resume = recover_source(contract, media_path=media_path,
                     resources=lifecycle_resources, lifecycle=lifecycle, output_dir=out_dir,
-                    resume=cfg.resume, track_alignment=_track_alignment(recognition_receipt, out_dir))
+                    resume=cfg.resume, track_alignment=_track_alignment(recognition_receipt, out_dir),
+                    prior_activity=prior_activity)
                 activity_path = out_dir / "source-recovery" / "speech-activity.raw.json"
             elif cfg.source_quality == "on":
                 report, quality_resume = assess_recording_activity(contract, media_path=media_path,
                     resource=lifecycle_resources["speech_activity"], output_dir=out_dir,
-                    resume=cfg.resume)
+                    resume=cfg.resume, prior=prior_activity)
                 activity_path = out_dir / "speech-activity.raw.json"
             else:
                 report = assess_native_dialogue(contract)

@@ -60,7 +60,11 @@ def _number(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-class DialogueGrammarError(ValueError):
+class GenerationRejected(ValueError):
+    """A completed primary generation that cannot be admitted as a recording."""
+
+
+class DialogueGrammarError(GenerationRejected):
     """The raw generation cannot be fully consumed as native event grammar."""
 
 
@@ -149,8 +153,37 @@ def _token_budget(duration):
     return min(65536, max(4096, math.ceil(duration * 30)))
 
 
+def _admit_muted_spans(spans, duration=None):
+    """Ordered, disjoint intervals silenced in the recognizer's input only."""
+    spans = [list(x) for x in spans or ()]
+    last = 0.0
+    for span in spans:
+        if len(span) != 2 or not all(_number(x) for x in span) or not last <= span[0] < span[1]:
+            raise ValueError("Invalid muted recognition interval")
+        last = span[1]
+    if duration is not None and last > duration:
+        raise ValueError("Muted recognition interval outside the recording")
+    return spans
+
+
+def _mute_wav(source, target, spans):
+    """Copy PCM16 mono audio with the spans silenced; length is unchanged."""
+    with wave.open(str(source), "rb") as wf:
+        if (wf.getnchannels(), wf.getsampwidth()) != (1, 2):
+            raise ValueError("Muting requires mono PCM16 audio")
+        rate, frames = wf.getframerate(), bytearray(wf.readframes(wf.getnframes()))
+    for s, e in spans:
+        a, b = (min(len(frames), 2 * int(x * rate)) for x in (s, e))
+        frames[a:b] = bytes(b - a)
+    with wave.open(str(target), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(rate)
+        wf.writeframes(bytes(frames))
+
+
 def build_native_recording(source, language, resource_identity, generation, duration, audio_sha,
-                           *, supplementary=False, hotwords=()):
+                           *, supplementary=False, hotwords=(), muted_spans=()):
     generated = generation.get("generated_tokens")
     limit = generation.get("max_new_tokens")
     prompt = generation.get("prompt_len")
@@ -170,9 +203,9 @@ def build_native_recording(source, language, resource_identity, generation, dura
     # check can stop on the final token.
     exhausted = generated == limit and runaway is None
     if exhausted and not supplementary:
-        raise ValueError("MOSS generation capacity reached")
+        raise GenerationRejected("MOSS generation capacity reached")
     if runaway is not None and not supplementary:
-        raise ValueError(f"MOSS generation stopped as runaway ({runaway['reason']})")
+        raise GenerationRejected(f"MOSS generation stopped as runaway ({runaway['reason']})")
     nonlexical = [] if supplementary else None
     terminal = []
     grammar_error = None
@@ -239,6 +272,9 @@ def build_native_recording(source, language, resource_identity, generation, dura
         # A prompt hint is context for the recognizer, not an observation: the
         # admitted events remain the recognizer's own acoustic decisions.
         result["native_dialogue"]["recognition_hotwords"] = list(hotwords)
+    if muted_spans:
+        # audio_sha256 stays the recording's own; only the recognizer's input was silenced here.
+        result["native_dialogue"]["muted_spans"] = _admit_muted_spans(muted_spans, duration)
     if supplementary:
         result["native_dialogue"]["supplementary_observation"] = {
             "schema":"nemovox-supplementary-moss/v1",
@@ -293,6 +329,7 @@ def validate_moss_contract(contract, *, media_path=None, source_language=None, s
             raise ValueError("Invalid native event bounds")
     if untimed != set(native.get("untimed_event_ids", [])):
         raise ValueError("Native untimed event inventory mismatch")
+    _admit_muted_spans(native.get("muted_spans"), duration)
     if supplementary:
         if (not isinstance(observation,dict)
                 or observation.get("schema")!="nemovox-supplementary-moss/v1"
@@ -381,7 +418,7 @@ def _admit_hotwords(hotwords):
 
 def process_moss_media(media_path, *, output_dir, resource, lifecycle,
                        source_language, audio_stream_index=0, resume=True, supplementary=False,
-                       hotwords=()):
+                       hotwords=(), muted_spans=()):
     """One native recording request, managed worker, content-bound same-job resume."""
     start = time.perf_counter()
     extract_decode_s = 0.0
@@ -395,6 +432,7 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
     write_s = 0.0
 
     hotwords = _admit_hotwords(hotwords)
+    muted_spans = _admit_muted_spans(muted_spans)
     language = normalize_language_code(source_language)
     if not language:
         raise ValueError("Select the actual source language for MOSS recording recognition")
@@ -420,6 +458,8 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
         key["observation_policy"]="nemovox-supplementary-moss/v1"
     if hotwords:
         key["hotwords"] = hotwords
+    if muted_spans:
+        key["muted_spans"] = muted_spans
     reused = False
     if resume and any(p.exists() for p in (cp, manifest, raw_path)):
         t_val = time.perf_counter()
@@ -435,7 +475,8 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
         native = contract["native_dialogue"]
         expected = build_native_recording(source, language, identity, generation,
                                           m["decoded_duration_s"], m["audio_sha256"],
-                                          supplementary=supplementary, hotwords=hotwords)
+                                          supplementary=supplementary, hotwords=hotwords,
+                                          muted_spans=muted_spans)
         if contract != expected or native["generation_sha256"] != _digest(generation):
             raise ValueError("Native recording checkpoint does not reproduce the admitted events")
         validation_s += time.perf_counter() - t_val
@@ -446,7 +487,7 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
         cp.unlink(missing_ok=True)
         transcript.unlink(missing_ok=True)
         raw_path.unlink(missing_ok=True)
-        wav = out / "recording.wav"
+        wav = heard = out / "recording.wav"
         tmp = out / ".native-dialogue.worker.json"
         tmp.unlink(missing_ok=True)
         t_ext = time.perf_counter()
@@ -457,9 +498,13 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
             raise ValueError("Extracted audio duration mismatch")
         if duration > 5400:
             raise ValueError("MOSS whole-recording candidate supports at most 90 minutes")
-        audio_sha = compute_file_sha256(wav)
-        extract_decode_s += time.perf_counter() - t_ext
+        audio_sha = heard_sha = compute_file_sha256(wav)
         try:
+            if muted_spans:
+                heard = out / "recording.muted.wav"
+                _mute_wav(wav, heard, muted_spans)
+                heard_sha = compute_file_sha256(heard)
+            extract_decode_s += time.perf_counter() - t_ext
             t_lc_enter = time.perf_counter()
             guard = lifecycle.worker(resource_name=resource.name, min_free_vram_mb=8500)
             with guard:
@@ -468,7 +513,7 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
                 try:
                     subprocess.run([resource.worker_python, str(_WORKER),
                         "--checkpoint", str(Path(resource.checkpoint_path).resolve()),
-                        "--audio", str(wav), "--output", str(tmp),
+                        "--audio", str(heard), "--output", str(tmp),
                         "--max-new-tokens", str(_token_budget(duration)),
                         "--hotwords", json.dumps(hotwords, ensure_ascii=False)], check=True, timeout=3600)
                 except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
@@ -477,7 +522,7 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
                 t_lc_exit = time.perf_counter()
             lifecycle_admission_s += time.perf_counter() - t_lc_exit
             t_val = time.perf_counter()
-            if compute_file_sha256(wav) != audio_sha or compute_file_sha256(Path(media.path)) != source["content_sha256"]:
+            if compute_file_sha256(heard) != heard_sha or compute_file_sha256(Path(media.path)) != source["content_sha256"]:
                 raise ValueError("Recording input changed during inference")
             generation = _read(tmp)
             validation_s += time.perf_counter() - t_val
@@ -500,7 +545,8 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
             if (generation.get("generation_control") or {}).get("policy") != generation_control.POLICY:
                 raise ValueError("MOSS generation control receipt missing")
             contract = build_native_recording(source, language, identity, generation, duration, audio_sha,
-                                              supplementary=supplementary, hotwords=hotwords)
+                                              supplementary=supplementary, hotwords=hotwords,
+                                              muted_spans=muted_spans)
             validate_moss_contract(contract, source_language=language,supplementary=supplementary)
             validation_s += max(0.0, (time.perf_counter() - t_val) - post_id_dt)
             if isinstance(generation.get("load_s"), (int, float)) and not isinstance(generation.get("load_s"), bool):
@@ -517,6 +563,7 @@ def process_moss_media(media_path, *, output_dir, resource, lifecycle,
         finally:
             tmp.unlink(missing_ok=True)
             wav.unlink(missing_ok=True)
+            heard.unlink(missing_ok=True)
     # Use the existing transcript presentation contract without CTC reconstruction.
     from nvidia_transcribe.contract import format_recording_transcript
     t_wr = time.perf_counter()

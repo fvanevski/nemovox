@@ -270,7 +270,7 @@ def test_pipeline_delivers_the_adopted_hinted_pass(tmp_path, monkeypatch, with_t
     def native(path, **kw):
         calls.append(())
         return {"contract": first, "resume": "reused"}
-    monkeypatch.setattr(pipeline, "process_moss_media", native)
+    monkeypatch.setattr(pipeline, "recognize_recording", native)
     monkeypatch.setattr(rh, "recognize_clips", fake_clips(hinted, calls))
     cfg = pipeline.SubtitlePipelineConfig(source_language="zh", translation=TranslationConfig(backend="none"),
         translation_review=TranslationReviewConfig(profile="off"), episode_stem="clip", source_quality="off")
@@ -429,7 +429,7 @@ def test_pipeline_passes_heard_readings_to_translation(tmp_path, monkeypatch):
     monkeypatch.setattr(rh, "source_tracks", lambda media, language: [{"stream_index": 2, "codec": "subrip"}])
     monkeypatch.setattr(rh, "read_track", lambda media, track: [cue(i, t, i*3+1) for i, t in enumerate(NAME_TRACK)])
     monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
-    monkeypatch.setattr(pipeline, "process_moss_media",
+    monkeypatch.setattr(pipeline, "recognize_recording",
                         lambda path, **kw: {"contract": first, "resume": "reused"})
     monkeypatch.setattr(rh, "recognize_clips", fake_clips(hinted, []))
     seen = []
@@ -503,7 +503,7 @@ def test_retained_recording_with_media_gets_hints_like_studio(tmp_path, monkeypa
     monkeypatch.setenv("NEMOVOX_SERIES_GLOSSARY_DIR", str(tmp_path / "store"))
     monkeypatch.setattr(pipeline, "validate_moss_contract", lambda *a, **k: None)
     calls = []
-    monkeypatch.setattr(pipeline, "process_moss_media", lambda *a, **k: pytest.fail("the first pass is retained"))
+    monkeypatch.setattr(pipeline, "recognize_recording", lambda *a, **k: pytest.fail("the first pass is retained"))
     monkeypatch.setattr(rh, "recognize_clips", fake_clips(hinted, calls))
     asr = tmp_path / "job" / "asr"
     asr.mkdir(parents=True)

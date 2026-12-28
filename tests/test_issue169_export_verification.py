@@ -235,7 +235,7 @@ def test_v4_exported_ass_srt_signs_lineage_and_deterministic_rerender(tmp_path, 
     asr_calls = []
     monkeypatch.setattr(
         pipeline,
-        "process_moss_media",
+        "recognize_recording",
         lambda path, **kw: (
             asr_calls.append(1),
             {"contract": native, "contract_path": str(tmp_path / "r.json")},
@@ -368,7 +368,7 @@ def test_v4_no_caption_and_audio_only_export_and_rerender(tmp_path, monkeypatch,
 
     monkeypatch.setattr(
         pipeline,
-        "process_moss_media",
+        "recognize_recording",
         lambda path, **kw: {"contract": native, "contract_path": str(tmp_path / "r.json")},
     )
     monkeypatch.setattr(

@@ -304,7 +304,7 @@ def _setup_recover_env(tmp_path, monkeypatch, *, duration_s=20.0, utterances=Non
         "event_intervals": {"speech": speech_ivs, "music": [], "singing": []},
     }
 
-    def fake_assess(rec, *, media_path, resource, output_dir, resume=True):
+    def fake_assess(rec, *, media_path, resource, output_dir, resume=True, prior=None):
         Path(output_dir).mkdir(parents=True, exist_ok=True)
         (Path(output_dir) / "speech-activity.raw.json").write_text(
             json.dumps({"activity": activity}), encoding="utf-8",

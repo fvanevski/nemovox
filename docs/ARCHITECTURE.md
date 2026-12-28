@@ -64,6 +64,7 @@ Python implementation lives in [src/nvidia_transcribe](../src/nvidia_transcribe)
 | Entry/orchestration | cli.py, subtitle_pipeline.py | Resolve options, configure and execute the shared pipeline, manage stage publication |
 | Media/contracts | media.py, contract.py, utterances.py, metrics.py | Input identity, selected streams, decode, native contract and metrics |
 | Native recognition | moss_recording.py, _moss_worker.py | Recording-level MOSS, grammar/accounting, native events and checkpoints |
+| Opening check | opening_drift.py | Second recording pass with a long opening muted when the first pass's event times drifted |
 | Source assessment | source_assessment.py, speech_activity.py, _speech_activity_worker.py | Geometry, optional independent CPU activity |
 | Source recovery | source_recovery.py, source_recovery_runtime.py, source_interpretation.py, _source_evidence_worker.py | Bounded crop scheduling, CPU evidence, managed MOSS re-observations, conservative source interpretation |
 | Separation research | _source_separation_worker.py, scripts/qualify_source_separation.py | Explicit research utility; no automatic production trigger |

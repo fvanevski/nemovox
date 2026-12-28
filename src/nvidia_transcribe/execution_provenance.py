@@ -784,7 +784,8 @@ def recording_call(fn, *args, **kwargs):
         {"source_language": kwargs.get("source_language"), "audio_stream": kwargs.get("audio_stream_index", 0),
          "supplementary": kwargs.get("supplementary", False),
          **({"hotwords": list(kwargs["hotwords"])} if kwargs.get("hotwords") else {})},
-        {"asr": kwargs.get("resource")}))
+        {"asr": kwargs.get("resource"),
+         **({"speech_activity": kwargs["activity_resource"]} if kwargs.get("activity_resource") else {})}))
     raw_path = root / "native-dialogue.raw.json"
     prior_raw = scope.retain(raw_path, "native_observation")
     try:
@@ -794,7 +795,11 @@ def recording_call(fn, *args, **kwargs):
         try:
             actual = _read(root, raw_path.name, MAX_ARTIFACT, hashed=True)
             if actual != prior_raw.get("artifact_sha256"):
-                scope.bind(raw_path, "native_observation", "generated", actual_sha=actual)
+                if (root / "manifest.json").is_file():
+                    # The recording completed; a later step of the same call failed.
+                    _bind_recording(scope, "computed")
+                else:
+                    scope.bind(raw_path, "native_observation", "generated", actual_sha=actual)
         except (OSError, ValueError, TypeError):
             pass
         raise

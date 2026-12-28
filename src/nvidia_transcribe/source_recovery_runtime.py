@@ -598,7 +598,7 @@ def _append_late_caption_gaps(recording, rows, observations, cases, *, track, sp
 
 
 def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
-                   resume=True, track_alignment=None):
+                   resume=True, track_alignment=None, prior_activity=None):
     t_total = time.perf_counter()
     extract_decode_s = 0.0
     lifecycle_admission_s = 0.0
@@ -625,7 +625,8 @@ def recover_source(recording, *, media_path, resources, lifecycle, output_dir,
     root=Path(output_dir).resolve()/"source-recovery"
     root.mkdir(parents=True,exist_ok=True)
     report,activity_resume=assess_recording_activity(recording,media_path=media_path,
-                 resource=resources["speech_activity"],output_dir=root,resume=resume)
+                 resource=resources["speech_activity"],output_dir=root,resume=resume,
+                 prior=prior_activity)
     t0 = time.perf_counter()
     activity=read(root/"speech-activity.raw.json")["activity"]
     if assess_native_dialogue(recording,activity)!=report:
