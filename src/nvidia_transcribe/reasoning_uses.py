@@ -58,10 +58,11 @@ USES: Mapping[str, ReasoningUse] = {
     "visual_evidence": ReasoningUse("xhigh", 8192, 12288),
     # Review: one call owns a whole batch of decisions
     "proposal": ReasoningUse("high", 16384, 24576),
-    # Low effort wrote and judged as well as high here (#202). It does not suit
-    # "proposal", where it asks for evidence more often.
+    # Low effort wrote as well as high here (#202). It does not suit "proposal",
+    # where it asks for evidence more often, or "comparison", where it rejects
+    # good corrections.
     "evidence_proposal": ReasoningUse("low", 16384, 24576),
-    "comparison": ReasoningUse("low", 16384, 24576),
+    "comparison": ReasoningUse("high", 16384, 24576),
     "corrective_generation": ReasoningUse("high", 8192, 12288),
     "corrective_assessment": ReasoningUse("xhigh", 8192, 12288),
     "term_consistency": ReasoningUse("high", 16384, 24576),

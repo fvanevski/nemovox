@@ -222,7 +222,7 @@ def test_review_stages_send_their_own_table_entry():
     from nvidia_transcribe.ninfer_messages_client import wire_body
     cfg = tr.TranslationReviewConfig()
     for controls, effort in ((tr._proposal_controls(cfg), "high"), (tr._evidence_controls(cfg), "low"),
-                             (tr._comparison_controls(cfg), "low")):
+                             (tr._comparison_controls(cfg), "high")):
         assert (controls.effort, controls.thinking_budget, controls.max_tokens) == (effort, 16384, 24576)
         body, _ = wire_body([{"role": "user", "content": "x"}], controls.max_tokens, controls.thinking_budget,
                             controls.effort, {"type": "json_schema", "schema": {"type": "object"}}, 0.)
