@@ -223,6 +223,32 @@ def test_an_incomplete_muted_checkpoint_is_not_replayed(recognizer, monkeypatch)
     assert len(recognizer.heard) == 2
 
 
+def test_another_detector_reuses_or_replaces_an_interrupted_muted_pass(recognizer, monkeypatch):
+    interrupt_after_muted_pass(recognizer, monkeypatch)
+    other = SimpleNamespace(fingerprint=lambda: "other")
+    recognizer.detector_error = RuntimeError("worker failed")
+    recognizer.recognize(activity_resource=other)
+    assert (recognizer.out / drift.MUTED_PASS / "manifest.json").is_file()
+    # The same muting is the same request; different muting is a new one.
+    recognizer.detector_error = None
+    with monkeypatch.context() as patch:
+        patch.setattr(drift, "better", lambda *a: False)
+        assert recognizer.recognize(activity_resource=other)["opening_check"]["status"] == "muted_pass_not_better"
+    assert len(recognizer.heard) == 2
+    monkeypatch.setitem(TRACKS, "speech", [[20.0, 21.0], *TRACKS["speech"]])
+    monkeypatch.setitem(TRACKS, "singing", [])
+    recognizer.replies = [text(LINES)]
+    assert recognizer.recognize()["opening_check"]["status"] == "muted_pass_used"
+    assert len(recognizer.heard) == 3
+
+
+def test_a_refused_muted_pass_does_not_block_another_detector(recognizer):
+    recognizer.replies = [text(shifted(5.0)), "not a dialogue", text(LINES)]
+    recognizer.recognize()
+    other = SimpleNamespace(fingerprint=lambda: "other")
+    assert recognizer.recognize(activity_resource=other)["opening_check"]["status"] == "muted_pass_used"
+
+
 def test_an_admitted_recording_does_not_need_the_muted_folder(recognizer):
     recognizer.replies = [text(shifted(5.0)), text(LINES)]
     result = recognizer.recognize()
@@ -244,7 +270,8 @@ def test_a_first_pass_is_attributed_even_if_the_muted_one_fails(recognizer):
 
 
 @pytest.mark.parametrize("error", [RuntimeError("worker failed"), FileNotFoundError("checkpoint"),
-                                   ValueError("Detector interval outside recording"), KeyError("raw")])
+                                   ValueError("Detector interval outside recording"), KeyError("raw"),
+                                   AttributeError("get")])
 def test_without_a_working_detector_the_recording_stands_and_says_so(recognizer, error):
     recognizer.replies = [text(shifted(5.0))]
     assert recognizer.recognize(activity_resource=None)["opening_check"] == {"status": "no_speech_detector"}

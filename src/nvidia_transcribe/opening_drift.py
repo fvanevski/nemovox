@@ -6,8 +6,8 @@ always the ordinary one. Only when it shows a sign of drift is the whole recordi
 recognized again, with the opening muted in the recognizer's input alone: detected
 speech and spoken first-pass events there stay audible, and length, times and the
 recorded audio identity do not change. The second pass is used only if its times do
-not advance in whole seconds, its events fit the detected speech better and no
-detected speech is lost, in the opening or after it. Both passes and the decision
+not advance in whole seconds, its events fit the detected speech better and at
+most one point of detected speech is lost, in the opening or after it. Both passes and the decision
 are kept.
 """
 from __future__ import annotations
@@ -187,11 +187,9 @@ def recognize_recording(media_path, *, output_dir, resource, lifecycle, source_l
     if activity_resource is None:
         return {**first, "opening_check": {"status": "no_speech_detector"}}
     fingerprint = activity_resource.fingerprint()
-    if receipt is not None:
-        if (receipt["first_pass_sha256"], receipt["detector"]) != (digest, fingerprint):
-            _discard(out)  # evidence for another detector's decision
-        elif receipt["status"] != PENDING:
-            return {**first, "opening_check": _summary(receipt)}
+    if (receipt is not None and receipt["status"] != PENDING
+            and (receipt["first_pass_sha256"], receipt["detector"]) == (digest, fingerprint)):
+        return {**first, "opening_check": _summary(receipt)}
     started = time.perf_counter()
     try:
         assess_recording_activity(contract, media_path=media_path, resource=activity_resource,
@@ -199,13 +197,14 @@ def recognize_recording(media_path, *, output_dir, resource, lifecycle, source_l
         tracks = json.loads((out / OBSERVATION_NAME).read_text(encoding="utf-8"))["activity"]["event_intervals"]
     except RecordingChanged:
         raise
-    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError) as exc:
         # The recording itself is complete; unless its media changed, say that its times were not checked.
         moss_recording.validate_moss_contract(contract, media_path=media_path)
         return {**first, "opening_check": {"status": "speech_detector_failed",
                                            "error": f"{type(exc).__name__}: {exc}"}}
     detector_s = time.perf_counter() - started
     start = first_dialogue(tracks)
+    earlier = receipt or {}
     receipt = {"schema": SCHEMA, "first_pass_sha256": digest, "detector": fingerprint,
                "first_dialogue_s": start, "status": "short_opening", "selected": FIRST_PASS}
     muted = None
@@ -217,6 +216,9 @@ def recognize_recording(media_path, *, output_dir, resource, lifecycle, source_l
             receipt["status"] = "nothing_to_mute"
         elif spans:
             receipt.update(status=PENDING, muted_spans=spans)
+            if earlier.get("muted_spans") != spans or (
+                    earlier["status"] != PENDING and not (out / MUTED_PASS / "manifest.json").is_file()):
+                _discard(out)  # another request's pass, or one already refused
             # Written first, so that an interrupted attempt resumes its own checkpoint.
             moss_recording._atomic(receipt_path, moss_recording._encode(receipt))
             try:
@@ -231,6 +233,8 @@ def recognize_recording(media_path, *, output_dir, resource, lifecycle, source_l
                                muted=again, selected=MUTED_PASS if adopt else FIRST_PASS)
     if receipt["selected"] == MUTED_PASS:
         _copy(out, out / FIRST_PASS)
+    elif "muted_spans" not in receipt:
+        _discard(out)
     moss_recording._atomic(receipt_path, moss_recording._encode(receipt))
     if receipt["selected"] == MUTED_PASS:
         return _with_cost(_admit_muted(media_path, out, receipt, request), [first, muted], detector_s)
