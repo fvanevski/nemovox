@@ -5,9 +5,10 @@ pass place later events seconds, sometimes minutes, too early. The first pass is
 always the ordinary one. Only when it shows a sign of drift is the whole recording
 recognized again, with the opening muted in the recognizer's input alone: detected
 speech and spoken first-pass events there stay audible, and length, times and the
-recorded audio identity do not change. The second pass is used only if the sign is
-gone and its events fit the detected speech at least as well. Both passes and the
-decision are kept.
+recorded audio identity do not change. The second pass is used only if its times do
+not advance in whole seconds, its events fit the detected speech better and no
+detected speech is lost, in the opening or after it. Both passes and the decision
+are kept.
 """
 from __future__ import annotations
 
@@ -18,15 +19,17 @@ from pathlib import Path
 
 from nvidia_transcribe import moss_recording
 from nvidia_transcribe.moss_recording import process_moss_media
-from nvidia_transcribe.speech_activity import OBSERVATION_NAME, assess_recording_activity
+from nvidia_transcribe.speech_activity import OBSERVATION_NAME, RecordingChanged, assess_recording_activity
 
 SCHEMA = "nemovox-opening-drift/v1"
 RECEIPT = "opening-drift.json"
 FIRST_PASS = "first-pass"
 MUTED_PASS = "opening-muted"
+PENDING = "muted_pass_pending"
 # The manifest is the success marker, so it is copied last.
 _FILES = ("native-dialogue.raw.json", "recording.contract.json", "transcript.txt", "manifest.json")
 
+# Retained decisions follow these values; change SCHEMA with them.
 LONG_OPENING_S = 60.0
 FIRST_DIALOGUE_WINDOW_S, FIRST_DIALOGUE_SPEECH_S = 20.0, 3.0
 KEEP_MARGIN_S, MIN_MUTE_S = 1.0, 0.5
@@ -82,7 +85,7 @@ def muted_spans(contract, tracks, start):
 
 
 def measure(contract, tracks, start):
-    """How the event times fit the detected speech from the first dialogue on."""
+    """How the events fit the detected speech, before and from the first dialogue."""
     timed = [r for r in contract["utterances"] if r["source_start"] is not None]
     shares = []
     for field in ("source_start", "source_end"):
@@ -98,20 +101,28 @@ def measure(contract, tracks, start):
         total = sum(e - s for s, e in events)
         return round(sum(_overlap(s, e, speech) for s, e in events) / total, 4) if total else None
 
-    events = _union([(s - SPEECH_TOLERANCE_S, e + SPEECH_TOLERANCE_S) for s, e in _events(contract)])
-    talk = [(s, e) for s, e in _spoken(tracks["speech"], singing) if s >= start]
+    talk = _spoken(tracks["speech"], singing)
+
+    def covered(speech_spans, events):
+        events = _union([(s - SPEECH_TOLERANCE_S, e + SPEECH_TOLERANCE_S) for s, e in events])
+        total = sum(e - s for s, e in speech_spans)
+        return round(sum(_overlap(s, e, events) for s, e in speech_spans) / total, 4) if total else None
+
     return {"timed_events": len(timed), "whole_second_share": round(max(shares), 4),
             "on_speech_first": on_speech([x for x in spoken if x[0] < begin + ON_SPEECH_WINDOW_S]),
             "on_speech_all": on_speech(spoken),
-            "speech_covered": round(sum(_overlap(s, e, events) for s, e in talk)
-                                    / sum(e - s for s, e in talk), 4)}
+            "opening_speech_covered": covered(  # lyrics that brush detected speech are not lines to keep
+                [x for x in talk if x[0] < start], _spoken(_events(contract), singing)),
+            "speech_covered": covered([x for x in talk if x[0] >= start], _events(contract))}
 
 
 def signs(found):
     result = []
     if found["timed_events"] >= WHOLE_SECOND_MIN_EVENTS and found["whole_second_share"] >= WHOLE_SECOND_SHARE:
         result.append("whole_second_pacing")
-    if found["on_speech_first"] is not None and found["on_speech_first"] < ON_SPEECH_MIN:
+    if found["on_speech_first"] is None:
+        result.append("no_first_dialogue_events")
+    elif found["on_speech_first"] < ON_SPEECH_MIN:
         result.append("first_dialogue_off_speech")
     return result
 
@@ -124,7 +135,14 @@ def better(first, muted):
             and (muted["on_speech_first"] >= ON_SPEECH_GOOD
                  or muted["on_speech_first"] > (first["on_speech_first"] or 0.0))
             and muted["on_speech_all"] >= (first["on_speech_all"] or 0.0) - MAX_LOSS
-            and muted["speech_covered"] >= first["speech_covered"] - MAX_LOSS)
+            and all(muted[k] >= first[k] - MAX_LOSS for k in ("opening_speech_covered", "speech_covered")
+                    if first[k] is not None))
+
+
+def _discard(out):
+    for name in (FIRST_PASS, MUTED_PASS):
+        if (out / name).is_dir():
+            shutil.rmtree(out / name)
 
 
 def _copy(source, target):
@@ -160,9 +178,7 @@ def recognize_recording(media_path, *, output_dir, resource, lifecycle, source_l
             raise ValueError("Opening check receipt does not match this version; use --fresh")
     else:
         receipt_path.unlink(missing_ok=True)
-        for name in (FIRST_PASS, MUTED_PASS):
-            if (out / name).is_dir():
-                shutil.rmtree(out / name)
+        _discard(out)
     if receipt is not None and receipt["selected"] == MUTED_PASS:
         return _admit_muted(media_path, out, receipt, request)
     first = process_moss_media(media_path, output_dir=out, resume=resume, **request)
@@ -171,16 +187,23 @@ def recognize_recording(media_path, *, output_dir, resource, lifecycle, source_l
     if activity_resource is None:
         return {**first, "opening_check": {"status": "no_speech_detector"}}
     fingerprint = activity_resource.fingerprint()
-    if receipt is not None and (receipt["first_pass_sha256"], receipt["detector"]) == (digest, fingerprint):
-        return {**first, "opening_check": _summary(receipt)}
+    if receipt is not None:
+        if (receipt["first_pass_sha256"], receipt["detector"]) != (digest, fingerprint):
+            _discard(out)  # evidence for another detector's decision
+        elif receipt["status"] != PENDING:
+            return {**first, "opening_check": _summary(receipt)}
     started = time.perf_counter()
     try:
         assess_recording_activity(contract, media_path=media_path, resource=activity_resource,
                                   output_dir=out, resume=resume)
-    except RuntimeError as exc:
-        # The recording itself is complete; say that its times were not checked.
-        return {**first, "opening_check": {"status": "speech_detector_failed", "error": str(exc)}}
-    tracks = json.loads((out / OBSERVATION_NAME).read_text(encoding="utf-8"))["activity"]["event_intervals"]
+        tracks = json.loads((out / OBSERVATION_NAME).read_text(encoding="utf-8"))["activity"]["event_intervals"]
+    except RecordingChanged:
+        raise
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+        # The recording itself is complete; unless its media changed, say that its times were not checked.
+        moss_recording.validate_moss_contract(contract, media_path=media_path)
+        return {**first, "opening_check": {"status": "speech_detector_failed",
+                                           "error": f"{type(exc).__name__}: {exc}"}}
     detector_s = time.perf_counter() - started
     start = first_dialogue(tracks)
     receipt = {"schema": SCHEMA, "first_pass_sha256": digest, "detector": fingerprint,
@@ -193,9 +216,11 @@ def recognize_recording(media_path, *, output_dir, resource, lifecycle, source_l
         if receipt["signs"] and not spans:
             receipt["status"] = "nothing_to_mute"
         elif spans:
-            receipt["muted_spans"] = spans
+            receipt.update(status=PENDING, muted_spans=spans)
+            # Written first, so that an interrupted attempt resumes its own checkpoint.
+            moss_recording._atomic(receipt_path, moss_recording._encode(receipt))
             try:
-                muted = process_moss_media(media_path, output_dir=out / MUTED_PASS, resume=False,
+                muted = process_moss_media(media_path, output_dir=out / MUTED_PASS, resume=True,
                                            muted_spans=spans, **request)
             except moss_recording.GenerationRejected as exc:
                 receipt.update(status="muted_pass_rejected", error=str(exc))
@@ -214,9 +239,12 @@ def recognize_recording(media_path, *, output_dir, resource, lifecycle, source_l
 
 def _admit_muted(media_path, out, receipt, request):
     """Make the muted pass the recording; an interrupted copy is repeated."""
-    source, target = out / MUTED_PASS / "manifest.json", out / "manifest.json"
-    copied = not target.is_file() or target.read_bytes() != source.read_bytes()
+    manifest = out / "manifest.json"
+    copied = (not manifest.is_file() or json.loads(manifest.read_text(encoding="utf-8"))["key"].get("muted_spans")
+              != receipt["muted_spans"])
     if copied:
+        if not all((out / MUTED_PASS / name).is_file() for name in _FILES):
+            raise ValueError("The selected muted recognition pass is missing; use --fresh")
         _copy(out / MUTED_PASS, out)
     result = process_moss_media(media_path, output_dir=out, resume=True,
                                 muted_spans=receipt["muted_spans"], **request)

@@ -52,6 +52,8 @@ def test_muting_keeps_detected_speech_and_spoken_first_pass_events():
     (WHOLE, ["whole_second_pacing", "first_dialogue_off_speech"]),
     # Too few steps to tell pacing from chance.
     ([(100.0, 102.0), (106.0, 108.0)], []),
+    # So early that nothing is left where the dialogue starts.
+    (shifted(90.0)[:12] + LINES[14:], ["no_first_dialogue_events"]),
 ])
 def test_signs_of_drift(times, expected):
     assert drift.signs(drift.measure(contract(times), TRACKS, 100.0)) == expected
@@ -66,6 +68,17 @@ def test_a_muted_pass_must_fit_better_without_losing_speech():
     assert not drift.better(first, {**good, "whole_second_share": 0.9})
     assert not drift.better(first, drift.measure(contract([]), TRACKS, 100.0))
     assert not drift.better(first, first)
+
+
+def test_a_muted_pass_must_keep_the_lines_spoken_in_the_opening():
+    first = drift.measure(contract([(40.0, 41.0), *shifted(5.0)]), TRACKS, 100.0)
+    assert first["opening_speech_covered"] == 1.0
+    assert not drift.better(first, drift.measure(contract(LINES), TRACKS, 100.0))
+    assert drift.better(first, drift.measure(contract([(40.0, 41.0), *LINES]), TRACKS, 100.0))
+    # A lyric beside detected speech is not a line to keep.
+    sung = {**TRACKS, "singing": [[30.0, 40.2], [40.8, 60.0]]}
+    first = drift.measure(contract([(37.0, 45.0), *shifted(5.0)]), sung, 100.0)
+    assert drift.better(first, drift.measure(contract(LINES), sung, 100.0))
 
 
 @pytest.fixture
@@ -181,19 +194,84 @@ def test_a_failed_muted_attempt_is_not_hidden(recognizer, monkeypatch):
     monkeypatch.setattr(moss.subprocess, "run", run)
     with pytest.raises(RuntimeError, match="no fallback"):
         recognizer.recognize()
-    assert not (recognizer.out / drift.RECEIPT).exists()
+    assert json.loads((recognizer.out / drift.RECEIPT).read_text())["status"] == drift.PENDING
+    # The attempt left no answer, so resume asks again, for the muted pass alone.
+    recognizer.replies = [text(LINES)]
+    assert recognizer.recognize()["opening_check"]["status"] == "muted_pass_used"
+    assert len(recognizer.heard) == 2
 
 
-def test_without_a_working_detector_the_recording_stands_and_says_so(recognizer):
+def interrupt_after_muted_pass(recognizer, monkeypatch):
+    recognizer.replies = [text(shifted(5.0)), text(LINES)]
+    with monkeypatch.context() as patch:
+        patch.setattr(drift, "better", lambda *a: (_ for _ in ()).throw(KeyboardInterrupt()))
+        with pytest.raises(KeyboardInterrupt):
+            recognizer.recognize()
+
+
+def test_a_finished_muted_pass_is_not_recognized_again_on_resume(recognizer, monkeypatch):
+    interrupt_after_muted_pass(recognizer, monkeypatch)
+    result = recognizer.recognize()
+    assert result["opening_check"]["status"] == "muted_pass_used" and len(recognizer.heard) == 2
+
+
+def test_an_incomplete_muted_checkpoint_is_not_replayed(recognizer, monkeypatch):
+    interrupt_after_muted_pass(recognizer, monkeypatch)
+    (recognizer.out / drift.MUTED_PASS / "manifest.json").unlink()
+    with pytest.raises(ValueError, match="Incomplete native recording"):
+        recognizer.recognize()
+    assert len(recognizer.heard) == 2
+
+
+def test_an_admitted_recording_does_not_need_the_muted_folder(recognizer):
+    recognizer.replies = [text(shifted(5.0)), text(LINES)]
+    result = recognizer.recognize()
+    drift.shutil.rmtree(recognizer.out / drift.MUTED_PASS)
+    assert recognizer.recognize()["contract"] == result["contract"]
+    (recognizer.out / "manifest.json").unlink()
+    with pytest.raises(ValueError, match="use --fresh"):
+        recognizer.recognize()
+
+
+def test_a_first_pass_is_attributed_even_if_the_muted_one_fails(recognizer):
+    from nvidia_transcribe import execution_provenance as provenance
+    recognizer.replies = [text(shifted(5.0))]
+    with pytest.raises(IndexError):  # the stand-in worker has no second answer
+        provenance.recording_call(lambda media, **kw: recognizer.recognize(**kw), recognizer.media,
+                                  output_dir=recognizer.out)
+    found = provenance.inspect_output(recognizer.out)["artifacts"]
+    assert found["recording"]["state"] == found["recording_manifest"]["state"] == "verified"
+
+
+@pytest.mark.parametrize("error", [RuntimeError("worker failed"), FileNotFoundError("checkpoint"),
+                                   ValueError("Detector interval outside recording"), KeyError("raw")])
+def test_without_a_working_detector_the_recording_stands_and_says_so(recognizer, error):
     recognizer.replies = [text(shifted(5.0))]
     assert recognizer.recognize(activity_resource=None)["opening_check"] == {"status": "no_speech_detector"}
-    recognizer.detector_error = RuntimeError("worker failed")
+    recognizer.detector_error = error
     result = recognizer.recognize()
     assert result["opening_check"]["status"] == "speech_detector_failed" and starts(result)[0] == 95.0
     # Checked once the detector works again.
     recognizer.detector_error = None
     recognizer.replies = [text(LINES)]
     assert recognizer.recognize()["opening_check"]["status"] == "muted_pass_used"
+
+
+def test_changed_media_is_not_reported_as_a_detector_failure(recognizer):
+    recognizer.replies = [text(LINES)]
+    recognizer.detector_error = speech_activity.RecordingChanged("Audio changed during assessment")
+    with pytest.raises(ValueError, match="Audio changed"):
+        recognizer.recognize()
+    recognizer.detector_error = ValueError("any other failure")
+    recognizer.recognize()
+    assess = drift.assess_recording_activity
+
+    def swap(*args, **kwargs):
+        recognizer.media.write_bytes(b"other")
+        return assess(*args, **kwargs)
+    drift.assess_recording_activity = swap  # restored by the fixture's monkeypatch
+    with pytest.raises(ValueError, match="media identity"):
+        recognizer.recognize()
 
 
 def test_fresh_discards_the_earlier_decision(recognizer):
@@ -228,7 +306,9 @@ def test_an_earlier_observation_of_the_same_recording_is_reused(tmp_path, monkey
     assert state == "reused_activity" and report == TRACKS
     copy = tmp_path / "recovery" / speech_activity.OBSERVATION_NAME
     assert hashlib.sha256(copy.read_bytes()).digest() == hashlib.sha256(prior.read_bytes()).digest()
-    # An observation of other audio is not used.
+    # An observation of other audio, or an unreadable one, is not used.
     prior.write_text(json.dumps({"key": {**key, "audio_sha256": "b"}, "raw": raw, "activity": activity}))
-    with pytest.raises(pytest.fail.Exception, match="observed twice"):
-        speech_activity.assess_recording_activity(recording, resume=False, **options)
+    for unusable in (prior.read_text(), "{"):
+        prior.write_text(unusable)
+        with pytest.raises(pytest.fail.Exception, match="observed twice"):
+            speech_activity.assess_recording_activity(recording, resume=False, **options)

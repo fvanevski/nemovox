@@ -795,7 +795,11 @@ def recording_call(fn, *args, **kwargs):
         try:
             actual = _read(root, raw_path.name, MAX_ARTIFACT, hashed=True)
             if actual != prior_raw.get("artifact_sha256"):
-                scope.bind(raw_path, "native_observation", "generated", actual_sha=actual)
+                if (root / "manifest.json").is_file():
+                    # The recording completed; a later step of the same call failed.
+                    _bind_recording(scope, "computed")
+                else:
+                    scope.bind(raw_path, "native_observation", "generated", actual_sha=actual)
         except (OSError, ValueError, TypeError):
             pass
         raise
