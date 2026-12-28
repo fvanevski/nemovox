@@ -21,7 +21,7 @@ from unittest.mock import patch
 from nvidia_transcribe import allocation_contrast as ac, connected_units, adaptive_semantics as adaptive
 from nvidia_transcribe import pressure_conditioning as pc
 from nvidia_transcribe.model_resources import load_model_resources
-from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes, QUALITY_RETRY_TOKENS
+from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes
 from nvidia_transcribe.pressure_delivery import physical_snapshot
 from nvidia_transcribe.recording_context import digest
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
@@ -209,9 +209,8 @@ def authored_rows(cases):
 
 
 def config():
-    # Current canonical native stage controls; explicit bounded comparison and
-    # generation cap, no hidden second physical attempt. Not a deployed default change.
-    return TranslationReviewConfig(profile="balanced",max_tokens=QUALITY_RETRY_TOKENS,
+    # The review's ordinary stage settings.
+    return TranslationReviewConfig(profile="balanced",
         max_evidence_requests_per_batch=0,batch_size=6)
 
 

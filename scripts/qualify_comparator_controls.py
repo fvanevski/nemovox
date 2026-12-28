@@ -17,6 +17,7 @@ import httpx
 from nvidia_transcribe import review_execution as execution
 from nvidia_transcribe import translation_review as review
 from nvidia_transcribe.recording_context import digest
+from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
 from nvidia_transcribe.subtitles import SubtitleConfig, render_subtitles
 
 
@@ -92,9 +93,9 @@ def run_controls(client, resource, output, *, max_tokens, holdout=False, expecte
             json.dump(value, out, ensure_ascii=False, indent=2)
     write("sealed-inputs.json", inputs)
     config = review.TranslationReviewConfig(profile="balanced", wire_protocol="ninfer_messages",
-        thinking_budget=1024, reasoning_effort="xhigh", max_tokens=max_tokens,
         base_url=resource.endpoint, model=resource.model, resource_fingerprint=resource.fingerprint(),
-        max_evidence_requests_per_batch=0)
+        max_evidence_requests_per_batch=0,
+        semantic_processing=SemanticProcessingConfig(proposal=StageInference("xhigh", 1024, max_tokens), comparison=StageInference("xhigh", 1024, max_tokens)))
     wire = []
     requests = []
     native_send = httpx.Client.send

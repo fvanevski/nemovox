@@ -18,7 +18,6 @@ import httpx
 
 from nvidia_transcribe.resource_lifecycle import ResourceLifecycleError
 from nvidia_transcribe.ninfer_messages_client import (
-    QUALITY_COMPLETION_TOKENS, QUALITY_EFFORT, QUALITY_RETRY_TOKENS, QUALITY_THINKING_TOKENS,
     runaway_whitespace, ENDPOINT)
 from nvidia_transcribe.refinement import GlossaryConfig
 from nvidia_transcribe.semantic_context import current_row_context, literal_examples, text_digest
@@ -126,12 +125,9 @@ class TranslationReviewConfig:
     resource_fingerprint: str = ""
     api_key: str | None = None
     timeout_s: float = 180.0
-    max_tokens: int = QUALITY_COMPLETION_TOKENS
     use_json_schema: bool = True
     temperature: float = 0.0
-    reasoning_effort: str | None = QUALITY_EFFORT
     wire_protocol: str = "ninfer_messages"
-    thinking_budget: int | None = QUALITY_THINKING_TOKENS
     context_mode: str = "bilingual"
     context_max_bytes: int = 160000
     max_evidence_requests_per_batch: int = 3
@@ -153,13 +149,8 @@ def _evidence_controls(cfg):
 
 
 def _review_controls(cfg, use, per_run, *, retry):
-    """A per-run override, then the configured use, then the review's own envelope."""
-    if per_run is not None:
-        return per_run
-    if cfg.reasoning.configured(use):
-        return cfg.reasoning.controls(use, retry=retry)
-    return StageInference(cfg.reasoning_effort or "none", cfg.thinking_budget, cfg.max_tokens,
-        QUALITY_RETRY_TOKENS if retry and cfg.max_tokens < QUALITY_RETRY_TOKENS else None)
+    """A per-run override, otherwise this use's own entry in the settings table."""
+    return per_run if per_run is not None else cfg.reasoning.controls(use, retry=retry)
 
 
 def _comparison_controls(cfg, *, retry=False):
@@ -1583,14 +1574,6 @@ def review_translated_utterances(
     if cfg.profile != "off":
         if text_client is None or not cfg.use_json_schema:
             raise ValueError("NInfer postedit requires managed client and schema")
-        if semantic.proposal is None:
-            budget = cfg.thinking_budget
-            if (type(budget) is not int
-                    or not ((budget == 0 and cfg.reasoning_effort in (None, "none"))
-                            or (1024 <= budget <= cfg.max_tokens - 256
-                                and cfg.reasoning_effort not in (None, "none")))):
-                raise ValueError("NInfer postedit requires managed client, schema and explicit thinking budget")
-        _proposal_controls(cfg)
     out = [{**u} for u in utterances]
     all_ids = [_uid(u, i) for i, u in enumerate(out)]
     if track_literals:
@@ -1724,10 +1707,8 @@ def review_translated_utterances(
         "glossary": gl.digest(), "before": cfg.context_utterances_before,
         "after": cfg.context_utterances_after, "batch": cfg.batch_size,
         "temperature": cfg.temperature, "schema": cfg.use_json_schema,
-        "max_tokens": cfg.max_tokens,
-        "reasoning": cfg.reasoning_effort,
     }
-    signature.update(wire_protocol=cfg.wire_protocol, thinking_budget=cfg.thinking_budget,
+    signature.update(wire_protocol=cfg.wire_protocol,
                      semantic_processing={k:v for k,v in semantic.as_dict().items() if k!="advisory_gap_nomination"},
                      effective_proposal=_proposal_controls(cfg).wire() | {"max_tokens": _proposal_controls(cfg).max_tokens},
                      effective_comparison=_effective_comparison(cfg, retry=not native_review),
@@ -3246,8 +3227,7 @@ def review_translated_utterances(
             ),
         "batch_size":batch,
         "glossary_digest":gl.digest(),
-        "review_policy":{"wire_protocol":cfg.wire_protocol,"thinking_budget":cfg.thinking_budget,
-                         "reasoning_effort":cfg.reasoning_effort,"max_tokens":cfg.max_tokens,
+        "review_policy":{"wire_protocol":cfg.wire_protocol,
                          "context_before":cfg.context_utterances_before,"context_after":cfg.context_utterances_after,
                          "temperature":cfg.temperature,"target_language":cfg.target_language},
         "subdivisions":subdivisions,

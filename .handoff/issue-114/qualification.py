@@ -613,8 +613,7 @@ def config(limit,batch,evidence):
     sem=SemanticProcessingConfig(corrective_realization_limit=limit)
     # Ordinary adaptive admission stays active; SingleAttempt suppresses
     # the optional physical completion retry for both matched arms.
-    return TranslationReviewConfig(profile="balanced",style="natural",max_tokens=8192,
-         thinking_budget=2048,reasoning_effort="xhigh",batch_size=batch,
+    return TranslationReviewConfig(profile="balanced",style="natural",batch_size=batch,
          max_evidence_requests_per_batch=3 if evidence else 0,
          semantic_processing=sem)
 

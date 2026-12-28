@@ -86,7 +86,7 @@
       "max_tokens": 24576
     },
     "comparison": {
-      "effort": "high",
+      "effort": "low",
       "thinking_budget": 16384,
       "max_tokens": 24576
     },

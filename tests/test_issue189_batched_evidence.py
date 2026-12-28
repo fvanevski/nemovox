@@ -218,12 +218,13 @@ def test_decision_groups_require_exact_keyed_partition():
             evidence_decision_groups({**payload, **bad})
 
 
-def test_review_stages_share_one_default_reasoning_envelope():
+def test_review_stages_send_their_own_table_entry():
     from nvidia_transcribe.ninfer_messages_client import wire_body
     cfg = tr.TranslationReviewConfig()
-    for controls in (tr._proposal_controls(cfg), tr._comparison_controls(cfg)):
-        assert (controls.effort, controls.thinking_budget, controls.max_tokens) == ("high", 16384, 24576)
+    for controls, effort in ((tr._proposal_controls(cfg), "high"), (tr._evidence_controls(cfg), "high"),
+                             (tr._comparison_controls(cfg), "low")):
+        assert (controls.effort, controls.thinking_budget, controls.max_tokens) == (effort, 16384, 24576)
         body, _ = wire_body([{"role": "user", "content": "x"}], controls.max_tokens, controls.thinking_budget,
                             controls.effort, {"type": "json_schema", "schema": {"type": "object"}}, 0.)
-        assert body["thinking"]["budget_tokens"] == 16384 and body["output_config"]["effort"] == "high"
+        assert body["thinking"]["budget_tokens"] == 16384 and body["output_config"]["effort"] == effort
     assert tr._effective_comparison(cfg)["thinking_budget"] == 16384

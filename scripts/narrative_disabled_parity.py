@@ -13,6 +13,7 @@ import shutil
 import subprocess
 
 from nvidia_transcribe import review_execution as ex, translation_review as review
+from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
 from nvidia_transcribe.subtitles import SubtitleConfig, render_subtitles
 from scripts.qualify_comparator_controls import fixture
 
@@ -44,8 +45,8 @@ def main():
                     "proposal":"supported"}]} for k,v in aliases.items()}}
             return {"choices":[{"finish_reason":"stop","message":{"content":json.dumps(result)}}]}
     cfg=review.TranslationReviewConfig(profile="balanced",wire_protocol="ninfer_messages",
-        thinking_budget=2048,reasoning_effort="xhigh",max_tokens=8192,
-        max_evidence_requests_per_batch=0)
+        max_evidence_requests_per_batch=0,
+        semantic_processing=SemanticProcessingConfig(proposal=StageInference("xhigh", 2048, 8192), comparison=StageInference("xhigh", 2048, 8192)))
     checkpoint=out/"review.checkpoint.json"
     selected,report=review.review_translated_utterances(rows,source_language="fr",config=cfg,
         text_client=Controlled(),checkpoint_path=checkpoint,resume=False)

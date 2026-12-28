@@ -211,7 +211,6 @@ def main():
     contract={"source":{"path":str(video),"content_sha256":media_sha,"duration_s":10.},
               "native_dialogue":{"decoded_duration_s":10.},"source_language":"fr","utterances":rows}
     cfg=TranslationReviewConfig(profile="balanced",wire_protocol="ninfer_messages",
-        thinking_budget=2048,reasoning_effort="xhigh",max_tokens=8192,
         timeout_s=120.,base_url=resource.endpoint,model=resource.model,
         max_evidence_requests_per_batch=0,
         semantic_processing=SemanticProcessingConfig(

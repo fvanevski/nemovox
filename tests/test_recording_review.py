@@ -26,8 +26,7 @@ def row(i, source, english, speaker="S01", start=None, end=None):
 
 
 def config(**kwargs):
-    return TranslationReviewConfig(**{"profile":"balanced", "wire_protocol":"ninfer_messages",
-        "thinking_budget":2048, "reasoning_effort":"xhigh", "max_tokens":4096, **kwargs})
+    return TranslationReviewConfig(**{"profile":"balanced", "wire_protocol":"ninfer_messages", **kwargs})
 
 
 def reply(body):

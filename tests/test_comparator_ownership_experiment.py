@@ -7,6 +7,7 @@ import pytest
 from review_fakes import assessment
 
 from nvidia_transcribe import review_execution as execution
+from nvidia_transcribe.semantic_processing import SemanticProcessingConfig, StageInference
 from nvidia_transcribe import translation_review as review
 
 
@@ -164,7 +165,8 @@ def test_actual_mapper_accepts_and_rejects_exact_owned_alternatives():
                       for key, owner in reversed(list(aliases.items()))}
             return reply(json.dumps({"decisions": values}))
     counts = review._native_comparisons(Client(), messages, ids, ids[:2], passages, entries,
-                                        review.TranslationReviewConfig(max_tokens=4096, thinking_budget=1024, reasoning_effort="high"),
+                                        review.TranslationReviewConfig(semantic_processing=SemanticProcessingConfig(
+                                            comparison=StageInference("high", 1024, 4096))),
                                         execution.ReviewProgress(None, False), state, [], [])
     assert counts["comparative"] == 1 and len(state["requests"]) == 1
     ref = next(iter(state["requests"]))
