@@ -108,6 +108,27 @@ def test_review_cache_is_bound_to_model_style_glossary_and_machine_translation(t
     assert len(client.calls) == 5
 
 
+@pytest.mark.parametrize("use", ["proposal", "evidence_proposal", "comparison"])
+def test_a_changed_built_in_setting_is_not_answered_from_an_older_review(tmp_path, monkeypatch, use):
+    from dataclasses import replace
+    from nvidia_transcribe import reasoning_uses
+    unchanged = {"reviews": [
+        {"utterance_id": "u0", "corrected_text": "Hello, Estban.", "reason": "fine"},
+        {"utterance_id": "u1", "corrected_text": "Hi!", "reason": "fine"}]}
+    client = FakeClient(unchanged, unchanged)
+    configure(client)
+    run = lambda: review_translated_utterances(_utts(), source_language="fr", config=_cfg(),
+        text_client=client, checkpoint_path=tmp_path / "review.json")
+    run(), run()
+    assert len(client.calls) == 1
+    built_in = reasoning_uses.USES[use]
+    monkeypatch.setitem(reasoning_uses.USES, use,
+                        replace(built_in, effort="low" if built_in.effort == "high" else "high"))
+    configure(client)
+    run()
+    assert len(client.calls) == 2
+
+
 def test_off_does_not_contact_text_model():
     result, summary = review_translated_utterances(_utts(), source_language="fr")
     assert summary["status"] == "disabled"

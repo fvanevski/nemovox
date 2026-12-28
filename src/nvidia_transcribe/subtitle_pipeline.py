@@ -37,8 +37,7 @@ from nvidia_transcribe.translation import (
 )
 from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
 from nvidia_transcribe.model_resources import REASONING_ADAPTERS
-from nvidia_transcribe.ninfer_messages_client import (
-    QUALITY_TIMEOUT_S)
+from nvidia_transcribe.ninfer_messages_client import QUALITY_TIMEOUT_S
 from nvidia_transcribe.utterances import apply_validation_overlay
 
 

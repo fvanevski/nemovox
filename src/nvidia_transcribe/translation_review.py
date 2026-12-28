@@ -1711,6 +1711,7 @@ def review_translated_utterances(
     signature.update(wire_protocol=cfg.wire_protocol,
                      semantic_processing={k:v for k,v in semantic.as_dict().items() if k!="advisory_gap_nomination"},
                      effective_proposal=_proposal_controls(cfg).wire() | {"max_tokens": _proposal_controls(cfg).max_tokens},
+                     effective_evidence_proposal=_evidence_controls(cfg).wire() | {"max_tokens": _evidence_controls(cfg).max_tokens},
                      effective_comparison=_effective_comparison(cfg, retry=not native_review),
                      effective_interpretation=semantic.interpretation_controls(cfg.reasoning).wire() | {"max_tokens": semantic.interpretation_controls(cfg.reasoning).max_tokens}
                          if semantic.interpretation == "source" else None,
@@ -1722,9 +1723,6 @@ def review_translated_utterances(
               if cfg.reasoning.resource(use) is not None}
     if routed:
         signature["reasoning_runtimes"] = routed
-    if cfg.reasoning.configured("evidence_proposal"):
-        signature["effective_evidence_proposal"] = _evidence_controls(cfg).wire() | {
-            "max_tokens": _evidence_controls(cfg).max_tokens}
     if adaptive_semantics:
         # A batch can admit these stages later, so their settings count from the start.
         automatic = {"interpretation": semantic.interpretation_controls(cfg.reasoning),
