@@ -193,7 +193,8 @@ Null uses existing default. Non-null context/batch settings override base review
 
 | Inference stage | Effort | Thinking | Completion cap | Recovery |
 |---|---|---:|---:|---|
-| Ordinary proposal and batched evidence proposal | high | 16384 | 24576 | known length, 32768 bounded retry; defined keyed recovery separate |
+| Ordinary proposal | high | 16384 | 24576 | known length, 32768 bounded retry; defined keyed recovery separate |
+| Batched evidence proposal | low | 16384 | 24576 | known length, 32768 bounded retry; defined keyed recovery separate |
 | Ordinary comparison | high | 16384 | 24576 | bounded keyed/decision batch recovery, no blanket length retry |
 | Enabled interpretation | low | 2048 | 8192 | defined owned-source quotation recovery |
 | Enabled adjudication | low | 1024 | 8192 | defined owned-source quotation recovery |
@@ -468,7 +469,7 @@ These raw dataclass defaults are for implementation planning, not additional pub
 | Class | Fields / raw defaults |
 |---|---|
 | SubtitlePipelineConfig | Source/target/audio, translation/review/subtitles, formats/stem/sidecar/overwrite, resume and per-stage resume, re_render_only, validation_overlay_path, source_quality, review_evidence, visual_max_frames, signs |
-| TranslationReviewConfig | profile=off, natural, en, context 5/4, batch 12, native binding identity, timeout 180, cap 24576, schema true, temperature 0, high, ninfer_messages, thinking_budget=16384 (comparison uses the same controls unless set explicitly), bilingual/160000, evidence budget 3, semantic_processing. Managed selected route admits minimum cap 24576 and timeout 600. |
+| TranslationReviewConfig | profile=off, natural, en, context 5/4, batch 12, native binding identity, timeout 180, schema true, temperature 0, ninfer_messages, bilingual/160000, evidence budget 3, semantic_processing. Effort and token limits come from the reasoning uses, not from this class. Managed selected route admits minimum timeout 600. |
 | TranslationConfig | specialist/natural/en; deterministic none bypass; connected_hypotheses=false, resource fingerprint. Ordinary selected pipeline admits conditional joint hypotheses. |
 | GlossaryConfig | characters, terms, notes, translation_examples |
 | SubtitleConfig | Section 8.2 |

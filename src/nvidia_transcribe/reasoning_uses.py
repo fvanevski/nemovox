@@ -28,7 +28,6 @@ class ReasoningUse:
     # and the thinking limit is added on top.
     max_tokens: int | None
     resource: str | None = None
-    configured: bool = False
 
     def controls(self, *, answer_tokens: int | None = None, retry: bool = False) -> StageInference:
         cap = self.max_tokens
@@ -58,7 +57,10 @@ USES: Mapping[str, ReasoningUse] = {
     "visual_evidence": ReasoningUse("xhigh", 8192, 12288),
     # Review: one call owns a whole batch of decisions
     "proposal": ReasoningUse("high", 16384, 24576),
-    "evidence_proposal": ReasoningUse("high", 16384, 24576),
+    # Low effort wrote as well as high here (#202). It does not suit "proposal",
+    # where it asks for evidence more often, or "comparison", where it rejects
+    # good corrections.
+    "evidence_proposal": ReasoningUse("low", 16384, 24576),
     "comparison": ReasoningUse("high", 16384, 24576),
     "corrective_generation": ReasoningUse("high", 8192, 12288),
     "corrective_assessment": ReasoningUse("xhigh", 8192, 12288),
@@ -98,7 +100,7 @@ def _merge(name: str, spec: Any) -> ReasoningUse:
     else:
         # A changed thinking limit keeps the built-in room for the answer.
         cap = fit(budget, default.max_tokens - default.thinking_budget)
-    use = ReasoningUse(effort, budget, cap, resource, configured=bool(set(spec) - {"resource"}))
+    use = ReasoningUse(effort, budget, cap, resource)
     try:
         use.controls(answer_tokens=512)
     except ValueError as exc:
@@ -129,9 +131,6 @@ class ReasoningUses:
 
     def controls(self, name: str, **kwargs) -> StageInference:
         return self.uses[name].controls(**kwargs)
-
-    def configured(self, name: str) -> bool:
-        return self.uses[name].configured
 
     def resource(self, name: str) -> Any:
         """The use's own resource, or None for the stage's default resource."""

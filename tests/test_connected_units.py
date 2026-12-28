@@ -34,8 +34,7 @@ def attach(rows, joint="joint alternative"):
 
 
 def config(**kw):
-    return TranslationReviewConfig(**{"profile": "balanced", "wire_protocol": "ninfer_messages",
-        "thinking_budget": 2048, "reasoning_effort": "xhigh", "max_tokens": 4096, **kw})
+    return TranslationReviewConfig(**{"profile": "balanced", "wire_protocol": "ninfer_messages", **kw})
 
 
 def owned_blocks(payload):

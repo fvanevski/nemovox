@@ -147,8 +147,6 @@ def _review_cfg():
         profile="balanced",
         wire_protocol="ninfer_messages",
         use_json_schema=True,
-        thinking_budget=0,
-        reasoning_effort="none",
         semantic_processing=SemanticProcessingConfig(
             batch_size=8,
             corrective_realization_limit=0,
@@ -432,8 +430,6 @@ def test_u3_deferred_comparison_falls_back_to_primary_and_atomic_passage_is_neve
         profile="balanced",
         wire_protocol="ninfer_messages",
         use_json_schema=True,
-        thinking_budget=0,
-        reasoning_effort="none",
         semantic_processing=SemanticProcessingConfig(
             context_mode="bilingual",
             batch_size=8,

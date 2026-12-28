@@ -24,14 +24,24 @@ from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.moss_recording import validate_moss_contract
 from nvidia_transcribe.presentation import admit_observations
 from nvidia_transcribe.refinement import load_glossary
-from nvidia_transcribe.reasoning_uses import ReasoningUse
+from nvidia_transcribe.reasoning_uses import ReasoningUse, ReasoningUses
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, managed_text_client
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
 from nvidia_transcribe.review_execution import SCHEMA as REVIEW_SCHEMA
 from nvidia_transcribe.review_execution import comparison_ownership, keyed_decisions
 from nvidia_transcribe.review_projection import replay_comparisons
 from nvidia_transcribe.recording_context import digest
+from nvidia_transcribe.semantic_processing import SemanticProcessingConfig
 from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
+
+
+def recorded_uses(report):
+    """The baseline's own effort and limits for each review step, length retry included."""
+    return ReasoningUses.from_mapping({
+        use:{"effort":recorded["reasoning_effort"],"thinking_budget":recorded["thinking_budget"],
+             "max_tokens":recorded["max_tokens"]}
+        for use in ("proposal","evidence_proposal","comparison")
+        for recorded in (report["effective_"+use],)},{})
 
 
 def read(path):
@@ -272,11 +282,12 @@ def run(args):
         target_language=settings["target_language"],context_utterances_before=settings["context_before"],
         context_utterances_after=settings["context_after"],batch_size=report["batch_size"],
         base_url=review.endpoint,model=review.model,resource_fingerprint=review.fingerprint(),
-        timeout_s=600.,max_tokens=settings["max_tokens"],
-        use_json_schema=True,temperature=settings["temperature"],reasoning_effort=settings["reasoning_effort"],
-        wire_protocol=settings["wire_protocol"],thinking_budget=settings["thinking_budget"],
+        timeout_s=600.,
+        use_json_schema=True,temperature=settings["temperature"],
+        wire_protocol=settings["wire_protocol"],
         context_mode=report["recording_context_receipts"][0]["representation"],
-        context_max_bytes=control["context_max_bytes"],max_evidence_requests_per_batch=control["evidence_budget"])
+        context_max_bytes=control["context_max_bytes"],max_evidence_requests_per_batch=control["evidence_budget"],
+        semantic_processing=SemanticProcessingConfig())
     out=Path(args.output_dir)
     out.mkdir(parents=True,exist_ok=True)
     manifest={"source_commit":current,"policy":args.policy,"review_schema":REVIEW_SCHEMA,
@@ -290,8 +301,8 @@ def run(args):
         raise ValueError("Evaluation output directory belongs to another run")
     write(marker,manifest)
     manager=ModelLifecycle()
-    with managed_text_client(manager,review,timeout_s=cfg.timeout_s,
-                             reasoning_effort=cfg.reasoning_effort,wire_protocol=cfg.wire_protocol) as client:
+    with managed_text_client(manager,review,timeout_s=cfg.timeout_s, wire_protocol=cfg.wire_protocol,
+                             uses=recorded_uses(report)) as client:
         provider=ReviewEvidenceProvider(media_path=args.media,contract=baseline,lifecycle=manager,
             review_resource=review,visual_resource=visual,acoustic_resource=acoustic,
             review_client=client,max_frames=control["visual_max_frames"],

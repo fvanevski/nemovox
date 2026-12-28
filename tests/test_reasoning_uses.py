@@ -28,7 +28,7 @@ def test_every_built_in_use_is_valid_and_the_visual_limits_are_raised():
         use.controls(answer_tokens=256)
     for name in ("visual_evidence", "visual_addressee"):
         assert BUILT_IN.controls(name).thinking_budget == 8192
-    assert not any(use.configured or use.resource for use in USES.values())
+    assert not any(use.resource for use in USES.values())
 
 
 def test_omitted_fields_and_uses_keep_their_built_in_values(tmp_path):
@@ -83,7 +83,7 @@ def test_a_use_can_name_a_basalt_resource_and_it_must_be_installed(tmp_path):
     registry = load(tmp_path, resources={"other": BASALT}, reasoning={"comparison": {"resource": "other"}})
     assert registry.reasoning.resource("comparison").adapter == "basalt"
     assert registry.reasoning.resource("proposal") is None
-    assert not registry.reasoning.configured("comparison")  # only its resource changed
+    assert registry.reasoning.controls("comparison") == BUILT_IN.controls("comparison")  # only its resource changed
     with pytest.raises(ResourceConfigError, match="local assets unavailable"):
         registry.check_reasoning_installed()
     load(tmp_path, roles={"translation_review": "qwen4_local"}).check_reasoning_installed()

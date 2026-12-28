@@ -21,7 +21,7 @@ import httpx
 
 from nvidia_transcribe import reasoning_uses
 from nvidia_transcribe.model_resources import REASONING_ADAPTERS
-from nvidia_transcribe.media import (compute_file_sha256, extract_wav_segment, visual_stream_index,
+from nvidia_transcribe.media import (VerifiedFile, compute_file_sha256, extract_wav_segment, visual_stream_index,
     MediaInspectionError)
 from nvidia_transcribe.moss_recording import process_moss_media
 from nvidia_transcribe.ninfer_messages_client import image_content_block
@@ -303,7 +303,8 @@ class ReviewEvidenceProvider:
         self.rows = {str(r["id"]): r for r in contract["utterances"]}
         self.available = bool(enabled and self.path is not None and self.path.is_file()
                               and self.media_sha and self.duration)
-        if self.available and compute_file_sha256(self.path) != self.media_sha:
+        self.media = VerifiedFile(self.path, self.media_sha) if self.available else None
+        if self.available and not self.media.unchanged():
             raise ValueError("Adaptive review media identity mismatch")
         visual_identity = visual_resource.fingerprint() if visual_resource else None
         if (visual_resource is not None and review_resource is not None
@@ -525,7 +526,7 @@ class ReviewEvidenceProvider:
         finally:
             self.telemetry[kind+"_elapsed_s"] += time.perf_counter()-started
         if result["status"] == "observed":
-            if compute_file_sha256(self.path) != self.media_sha:
+            if not self.media.unchanged():
                 raise ValueError("Adaptive evidence media changed during acquisition")
             self.cache[key] = result
             self._note_caption_evidence(result)
@@ -568,7 +569,7 @@ class ReviewEvidenceProvider:
             self.telemetry["visual_elapsed_s"] += time.perf_counter()-started
         if result["status"] != "observed":
             return [{**base, **deepcopy(result)} for base in bases]
-        if compute_file_sha256(self.path) != self.media_sha:
+        if not self.media.unchanged():
             raise ValueError("Adaptive evidence media changed during acquisition")
         self._note_caption_evidence(result)
         return [{**base, **self._project_pack(result, pack, i)} for i, base in enumerate(bases)]
@@ -610,7 +611,7 @@ class ReviewEvidenceProvider:
     def _visual_index(self, *, legacy=False):
         if legacy not in self._visual_streams:
             index = visual_stream_index(self.path, legacy=legacy)
-            if compute_file_sha256(self.path) != self.media_sha:
+            if not self.media.unchanged():
                 raise ValueError("Adaptive review media changed during visual inspection")
             self._visual_streams[legacy] = index
         return self._visual_streams[legacy]

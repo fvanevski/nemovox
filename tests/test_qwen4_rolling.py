@@ -327,8 +327,7 @@ def test_owned_review_scope_reports_actual_exit_and_preserves_failed_scratch(
              "prompt_len": 200, "max_input_tokens": 131072}, 30.0, "audio")
         assert len(recording["utterances"]) == 1
         row = recording["utterances"][0]
-        cfg = TranslationReviewConfig(profile="balanced", wire_protocol="ninfer_messages",
-            thinking_budget=2048, reasoning_effort="xhigh", max_tokens=4096)
+        cfg = TranslationReviewConfig(profile="balanced", wire_protocol="ninfer_messages")
 
         if outcome == "failed_then_reacquired":
             with resource_lifecycle.managed_text_client(
@@ -459,8 +458,7 @@ def test_canonical_review_blocks_retained_uncertain_attempt_before_acquisition(t
          "prompt_len": 200, "max_input_tokens": 131072}, 30.0, "audio")
     row = {**recording["utterances"][0], "translated_text": "Hello.",
            "machine_translated_text": "Hello."}
-    config = TranslationReviewConfig(profile="balanced", wire_protocol="ninfer_messages",
-        thinking_budget=2048, reasoning_effort="xhigh", max_tokens=8192)
+    config = TranslationReviewConfig(profile="balanced", wire_protocol="ninfer_messages")
     with pytest.raises(ResourceLifecycleError) as exc:
         review_translated_utterances([row], source_language="zh", config=config,
             text_client=client, checkpoint_path=checkpoint, resume=resume)

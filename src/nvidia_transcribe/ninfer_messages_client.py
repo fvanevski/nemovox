@@ -16,13 +16,7 @@ from typing import Any
 # admission remain the admitted engine's responsibility. Only inline still images are
 # supported: no URLs, remote fetching, implicit file reads or video.
 _MAX_IMAGE_BYTES = 8 * 1024 * 1024
-# Generous but bounded production quality-call allowances. One review call owns
-# many decisions, so thinking is sized for the batch and the answer keeps its own
-# 8,192 tokens. "high" is Qwen4's native default effort (#189).
-QUALITY_EFFORT = "high"
-QUALITY_THINKING_TOKENS = 16384
-QUALITY_COMPLETION_TOKENS = QUALITY_THINKING_TOKENS + 8192
-QUALITY_RETRY_TOKENS = 32768
+# Generous but bounded wait for one production review call.
 QUALITY_TIMEOUT_S = 600.0
 _RUNAWAY_WHITESPACE_CHARS = 1024
 

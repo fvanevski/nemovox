@@ -76,9 +76,9 @@ def config_for(report, item):
     cfg = tr.TranslationReviewConfig(profile=report["profile"], style=report["style"],
         target_language="en", context_mode="bilingual", context_max_bytes=item["context_max_bytes"],
         context_utterances_before=p["context_before"], context_utterances_after=p["context_after"],
-        batch_size=report["batch_size"], max_tokens=p["max_tokens"],
-        temperature=p["temperature"], thinking_budget=p["thinking_budget"],
-        reasoning_effort=p["reasoning_effort"], max_evidence_requests_per_batch=item.get("evidence_budget", 0),
+        batch_size=report["batch_size"],
+        temperature=p["temperature"],
+        max_evidence_requests_per_batch=item.get("evidence_budget", 0),
         semantic_processing=semantic)
     cfg = replace(cfg, **{k: v for k, v in {
         "context_mode": semantic.context_mode, "context_max_bytes": semantic.context_max_bytes,
@@ -521,8 +521,7 @@ def run_arm(directory, item, bundle, contract, cfg, arm, resource, runtime, tota
     rows = primary_rows(contract)
     checkpoint = directory/"checkpoint.json"
     try:
-        with managed_text_client(lifecycle, resource, timeout_s=180,
-                                 reasoning_effort=cfg.reasoning_effort) as native:
+        with managed_text_client(lifecycle, resource, timeout_s=180) as native:
             require_campaign_runtime(native, runtime)
             live = LiveComparison(native, directory, totals, started, runtime["declared_context_limit"])
             out, report, replay = execute_batch(rows, cfg, item["language"], case, proposal, comparison,

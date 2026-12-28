@@ -81,7 +81,7 @@
       "max_tokens": 24576
     },
     "evidence_proposal": {
-      "effort": "high",
+      "effort": "low",
       "thinking_budget": 16384,
       "max_tokens": 24576
     },

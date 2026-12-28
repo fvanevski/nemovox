@@ -168,3 +168,27 @@ def test_other_nominations_share_the_budget_with_packs(tmp_path, monkeypatch):
     statuses = [r["translation_review_evidence"].get("status") for r in out]
     assert "batch_budget_exhausted" not in statuses
     assert ["caption_pack" in r["translation_review_evidence"] for r in out] == [False, True, True, True, True]
+
+
+def test_pack_from_media_changed_during_the_read_is_refused(tmp_path, monkeypatch):
+    rows = rows_for(4)
+    provider = visual_fixture(tmp_path, monkeypatch, rows, FixtureVision({"observations": [], "visible_text": [
+        {"frame_ids": ["frame-1"], "literal_text": "甲", "text_kind": "dialogue_caption", "language": "zh", "uncertainty": ""}]}))
+    real = provider._visual
+    def read_then_change(*args, **kwargs):
+        result = real(*args, **kwargs)
+        provider.path.write_bytes(b"other media")
+        return result
+    monkeypatch.setattr(provider, "_visual", read_then_change)
+    ids = [r["id"] for r in rows][:2]
+    with pytest.raises(ValueError, match="changed during acquisition"):
+        provider.collect_caption_pack(ids, [{k: v for k, v in caption_request(u).items() if k != "reason"} for u in ids])
+
+
+def test_stream_choice_from_changed_media_is_refused(tmp_path, monkeypatch):
+    from nvidia_transcribe import review_evidence
+    provider = visual_fixture(tmp_path, monkeypatch, rows_for(1), FixtureVision())
+    monkeypatch.setattr(review_evidence, "visual_stream_index",
+                        lambda path, **kw: path.write_bytes(b"other media") and 0)
+    with pytest.raises(ValueError, match="changed during visual inspection"):
+        provider._visual_index()

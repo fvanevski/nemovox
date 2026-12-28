@@ -28,6 +28,7 @@ RUNTIME="0c2e2a7914b1e45594362f0356e1cd7107857f5fb94896449876b79bf3c36598"
 MAX_CALLS=24
 MAX_WALL=900
 MAX_WORK=200000
+STAGE={"effort":"xhigh","thinking_budget":2048,"max_tokens":8192}
 MODES={
     "ordinary":{},
     "global":{"narrative_context":"global","staged_selection":True,"comparison_context":"source"},
@@ -115,8 +116,8 @@ def run(args):
             directory=root/name;directory.mkdir(mode=0o700)
             ckpt=directory/"review.json"
             cfg=TranslationReviewConfig(profile="balanced",wire_protocol="ninfer_messages",
-                reasoning_effort="xhigh",thinking_budget=2048,max_tokens=8192,
-                max_evidence_requests_per_batch=0,semantic_processing=SemanticProcessingConfig.from_mapping(controls))
+                max_evidence_requests_per_batch=0,semantic_processing=SemanticProcessingConfig.from_mapping(
+                    {"proposal":STAGE,"comparison":STAGE,**controls}))
             with managed_text_client(ModelLifecycle(),resource,timeout_s=900.,
                     reasoning_effort="xhigh",wire_protocol="ninfer_messages") as native:
                 require(native.execution_fingerprint==RUNTIME,"Runtime fingerprint drift")

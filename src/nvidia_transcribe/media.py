@@ -229,6 +229,30 @@ def compute_file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+class VerifiedFile:
+    """A file whose content was matched to its digest, read again only after a change.
+
+    Ordinary writes, replacement and timestamp changes alter the filesystem
+    identity, which forces a full read before the file is trusted again. It
+    guards against media changing under a job, not against deliberate tampering:
+    a writable memory map that was already open can change content unnoticed.
+    """
+
+    def __init__(self, path: Path, sha256: str) -> None:
+        self.path, self.sha256, self._seen = Path(path), sha256, None
+
+    def unchanged(self) -> bool:
+        s = self.path.stat()
+        identity = (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+        if identity != self._seen:
+            # Identity is taken before reading, so a write during the read is seen next time.
+            self._seen = None
+            if compute_file_sha256(self.path) != self.sha256:
+                return False
+            self._seen = identity
+        return True
+
+
 def validate_wav_file(wav_path: str | Path, *, expected_sample_rate_hz: int = 16000) -> tuple[float, str]:
     """Verify a WAV file is readable, non-empty, mono PCM, and return (duration_s, sha256)."""
     p = Path(wav_path)

@@ -335,3 +335,20 @@ def test_replay_comparison_distinguishes_explicit_unknown_from_absent_wire_metad
         with pytest.raises(ValueError, match="speaker/timing binding"):
             replay_comparisons(contract, checkpoint)
         stored[field] = None
+
+
+def test_a_rerun_uses_each_step_as_the_baseline_recorded_it():
+    from scripts.evaluate_semantic_review import recorded_uses
+    from nvidia_transcribe.reasoning_uses import BUILT_IN
+    from nvidia_transcribe.translation_review import TranslationReviewConfig, _evidence_controls, _proposal_controls
+    def recorded(effort, budget, cap):
+        return {"reasoning_effort": effort, "thinking_budget": budget, "strict_reasoning_effort": True, "max_tokens": cap}
+    uses = recorded_uses({"effective_proposal": recorded("xhigh", 2048, 8192),
+                          "effective_evidence_proposal": recorded("low", 16384, 24576),
+                          "effective_comparison": recorded("none", 0, 8192)})
+    cfg = TranslationReviewConfig(reasoning=uses)
+    assert _proposal_controls(cfg).wire() == {"reasoning_effort": "xhigh", "thinking_budget": 2048,
+                                              "strict_reasoning_effort": True, "retry_max_tokens": 32768}
+    assert (_evidence_controls(cfg).effort, _evidence_controls(cfg).retry_max_tokens) == ("low", 32768)
+    assert uses.controls("comparison").wire()["reasoning_effort"] == "none"
+    assert uses.controls("term_consistency") == BUILT_IN.controls("term_consistency")

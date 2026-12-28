@@ -140,7 +140,7 @@ def cfg():
 
 
 def native_cfg():
-    return TranslationReviewConfig(profile="balanced",style="natural",batch_size=12,max_tokens=8192,
+    return TranslationReviewConfig(profile="balanced",style="natural",batch_size=12,
         max_evidence_requests_per_batch=0,semantic_processing=SemanticProcessingConfig(
             proposal=StageInference("xhigh",2048,8192),comparison=StageInference("xhigh",1024,8192)))
 

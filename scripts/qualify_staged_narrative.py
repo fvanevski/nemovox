@@ -183,7 +183,6 @@ def baseline(resource,manager,root,rows,view,owners):
         fingerprint=client.execution_fingerprint
         cfg=TranslationReviewConfig(profile="balanced",wire_protocol="ninfer_messages",
             base_url=resource.endpoint,model=resource.model,resource_fingerprint=fingerprint,
-            thinking_budget=2048,reasoning_effort="xhigh",max_tokens=CAP,
             max_evidence_requests_per_batch=0,
             semantic_processing=SemanticProcessingConfig(
                 proposal=StageInference("xhigh",2048,CAP),

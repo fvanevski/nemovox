@@ -37,8 +37,7 @@ from nvidia_transcribe.translation import (
 )
 from nvidia_transcribe.translation_review import TranslationReviewConfig, review_translated_utterances
 from nvidia_transcribe.model_resources import REASONING_ADAPTERS
-from nvidia_transcribe.ninfer_messages_client import (
-    QUALITY_COMPLETION_TOKENS, QUALITY_EFFORT, QUALITY_THINKING_TOKENS, QUALITY_TIMEOUT_S)
+from nvidia_transcribe.ninfer_messages_client import QUALITY_TIMEOUT_S
 from nvidia_transcribe.utterances import apply_validation_overlay
 
 
@@ -481,9 +480,7 @@ def generate_subtitles(
     if (cfg.translation_review.profile != "off" and (native_source or retained_canonical or cfg.translation.backend=="specialist")
             and lifecycle is not None and lifecycle_resources and "translation_review" in lifecycle_resources):
         cfg = replace(cfg, translation_review=replace(cfg.translation_review,
-            wire_protocol="ninfer_messages", thinking_budget=QUALITY_THINKING_TOKENS,
-            reasoning_effort=QUALITY_EFFORT,
-            max_tokens=max(cfg.translation_review.max_tokens,QUALITY_COMPLETION_TOKENS),
+            wire_protocol="ninfer_messages",
             timeout_s=max(cfg.translation_review.timeout_s,QUALITY_TIMEOUT_S)))
     out_dir.mkdir(parents=True, exist_ok=True)
     if not cfg.re_render_only and cfg.translation.backend=="specialist":
@@ -519,7 +516,6 @@ def generate_subtitles(
             raise ValueError("Review requires a configured reasoning resource")
         return managed_text_client(lifecycle, resource,
             timeout_s=cfg.translation_review.timeout_s,
-            reasoning_effort=cfg.translation_review.reasoning_effort,
             wire_protocol=cfg.translation_review.wire_protocol, recover_verified_errors=True,
             uses=cfg.translation_review.reasoning)
 

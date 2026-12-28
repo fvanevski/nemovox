@@ -281,7 +281,7 @@ def lifecycle_projection(receipts):
 def arm_run(root,item,contract,arm,resource,expected_runtime,totals,started):
     directory=private_dir(root/arm)
     rows=primary_rows(contract); targets=set(item["owners"])
-    cfg=TranslationReviewConfig(profile="balanced",max_tokens=8192,
+    cfg=TranslationReviewConfig(profile="balanced",
         max_evidence_requests_per_batch=0,semantic_processing=(
             SemanticProcessingConfig(staged_selection=True,comparison_context="practical")
             if arm=="practical" else SemanticProcessingConfig()))
