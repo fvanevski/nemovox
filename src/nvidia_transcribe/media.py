@@ -232,8 +232,10 @@ def compute_file_sha256(path: Path) -> str:
 class VerifiedFile:
     """A file whose content was matched to its digest, read again only after a change.
 
-    Any write, replacement or timestamp change alters the filesystem identity,
-    which forces a full read before the file is trusted again.
+    Ordinary writes, replacement and timestamp changes alter the filesystem
+    identity, which forces a full read before the file is trusted again. It
+    guards against media changing under a job, not against deliberate tampering:
+    a writable memory map that was already open can change content unnoticed.
     """
 
     def __init__(self, path: Path, sha256: str) -> None:

@@ -108,7 +108,8 @@ def test_review_cache_is_bound_to_model_style_glossary_and_machine_translation(t
     assert len(client.calls) == 5
 
 
-@pytest.mark.parametrize("use", ["proposal", "evidence_proposal", "comparison"])
+@pytest.mark.parametrize("use", ["proposal", "evidence_proposal", "comparison",
+                                 "interpretation", "adjudication"])
 def test_a_changed_built_in_setting_is_not_answered_from_an_older_review(tmp_path, monkeypatch, use):
     from dataclasses import replace
     from nvidia_transcribe import reasoning_uses

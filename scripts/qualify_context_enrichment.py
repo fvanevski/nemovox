@@ -76,8 +76,8 @@ def config_for(report, item):
     cfg = tr.TranslationReviewConfig(profile=report["profile"], style=report["style"],
         target_language="en", context_mode="bilingual", context_max_bytes=item["context_max_bytes"],
         context_utterances_before=p["context_before"], context_utterances_after=p["context_after"],
-        batch_size=report["batch_size"], 
-        temperature=p["temperature"], 
+        batch_size=report["batch_size"],
+        temperature=p["temperature"],
         max_evidence_requests_per_batch=item.get("evidence_budget", 0),
         semantic_processing=semantic)
     cfg = replace(cfg, **{k: v for k, v in {

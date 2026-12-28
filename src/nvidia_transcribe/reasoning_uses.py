@@ -28,7 +28,6 @@ class ReasoningUse:
     # and the thinking limit is added on top.
     max_tokens: int | None
     resource: str | None = None
-    configured: bool = False
 
     def controls(self, *, answer_tokens: int | None = None, retry: bool = False) -> StageInference:
         cap = self.max_tokens
@@ -101,7 +100,7 @@ def _merge(name: str, spec: Any) -> ReasoningUse:
     else:
         # A changed thinking limit keeps the built-in room for the answer.
         cap = fit(budget, default.max_tokens - default.thinking_budget)
-    use = ReasoningUse(effort, budget, cap, resource, configured=bool(set(spec) - {"resource"}))
+    use = ReasoningUse(effort, budget, cap, resource)
     try:
         use.controls(answer_tokens=512)
     except ValueError as exc:
@@ -132,9 +131,6 @@ class ReasoningUses:
 
     def controls(self, name: str, **kwargs) -> StageInference:
         return self.uses[name].controls(**kwargs)
-
-    def configured(self, name: str) -> bool:
-        return self.uses[name].configured
 
     def resource(self, name: str) -> Any:
         """The use's own resource, or None for the stage's default resource."""

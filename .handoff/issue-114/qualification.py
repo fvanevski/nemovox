@@ -27,6 +27,7 @@ from nvidia_transcribe.model_resources import load_model_resources
 from nvidia_transcribe.ninfer_messages_client import wire_body, wire_bytes, private_write
 from nvidia_transcribe.pressure_delivery import physical_snapshot
 from nvidia_transcribe.recording_context import digest
+from nvidia_transcribe.reasoning_uses import ReasoningUses
 from nvidia_transcribe.resource_lifecycle import ModelLifecycle, ResourceLifecycleError, managed_text_client
 from nvidia_transcribe.review_evidence import ReviewEvidenceProvider
 from nvidia_transcribe.review_projection import replay_comparisons
@@ -609,6 +610,11 @@ class RetainedVisualOnly(ReviewEvidenceProvider):
         return {"status":"acoustic_resource_unavailable"}
 
 
+# This campaign's own review envelope, for all three review steps.
+REVIEW_USES=ReasoningUses.from_mapping({use:{"effort":"xhigh","thinking_budget":2048,"max_tokens":8192}
+    for use in ("proposal","evidence_proposal","comparison")},{})
+
+
 def config(limit,batch,evidence):
     sem=SemanticProcessingConfig(corrective_realization_limit=limit)
     # Ordinary adaptive admission stays active; SingleAttempt suppresses
@@ -639,7 +645,8 @@ def canonical_run(root,cohort,label,limit,stratum,resource,acoustic,runtime,ledg
     result=None
     try:
         with managed_text_client(life,resource,timeout_s=ledger.limits["timeout_s"],
-                                 reasoning_effort="xhigh",recover_verified_errors=False) as owned:
+                                 reasoning_effort="xhigh",recover_verified_errors=False,
+                                 uses=REVIEW_USES) as owned:
             require_campaign_runtime(owned,runtime)
             bounded=SingleAttempt(owned,directory,ledger,stratum)
             if cohort["media"]:

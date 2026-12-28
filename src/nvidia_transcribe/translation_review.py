@@ -1723,13 +1723,11 @@ def review_translated_utterances(
               if cfg.reasoning.resource(use) is not None}
     if routed:
         signature["reasoning_runtimes"] = routed
-    if adaptive_semantics:
-        # A batch can admit these stages later, so their settings count from the start.
-        automatic = {"interpretation": semantic.interpretation_controls(cfg.reasoning),
-                     "adjudication": semantic.adjudication_controls(cfg.reasoning)}
-        automatic = {use: asdict(c) for use, c in automatic.items() if cfg.reasoning.configured(use)}
-        if automatic:
-            signature["automatic_semantic_controls"] = automatic
+    # A batch can admit these stages later, so their settings count from the start,
+    # and always: an automatic run that admits none shares the ordinary run's identity.
+    signature["automatic_semantic_controls"] = {
+        "interpretation": asdict(semantic.interpretation_controls(cfg.reasoning)),
+        "adjudication": asdict(semantic.adjudication_controls(cfg.reasoning))}
     if native_review:
         signature.update(recording_context_sha256=recording_context.identity,
                          selected_occurrences_sha256=digest(sorted(selected)),
